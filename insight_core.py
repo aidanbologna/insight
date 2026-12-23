@@ -596,6 +596,67 @@ TREASURY_URL = ("https://home.treasury.gov/resource-center/data-chart-center/int
                 "&field_tdr_date_value={year}&page&_format=csv")
 
 
+# Reading a portfolio from a broker's file or a spreadsheet.
+# Column names seen in broker exports (Fidelity, Schwab, Vanguard, Robinhood, E*TRADE…) and in
+# home-made spreadsheets, with spaces and punctuation removed.
+CSV_COLUMNS = {
+    "symbol": {"symbol", "ticker", "tickersymbol", "symbolcusip", "securitysymbol", "stocksymbol", "instrument",
+               "code"},
+    "shares": {"quantity", "shares", "qty", "qtyquantity", "sharesquantity", "quantityshares", "units",
+               "sharesheld", "numberofshares", "position", "currentquantity", "shareqty", "sharesowned"},
+    "cost_each": {"averagecost", "avgcost", "averagecostbasis", "costpershare", "averageprice", "avgprice",
+                  "purchaseprice", "pricepaid", "costbasispershare", "averagecostpershare", "unitcost", "buyprice",
+                  "averagepurchaseprice", "avgcostpershare", "avgcostshare", "averagecostshare", "costshare", "cost",
+                  "averagecostprice", "avgpurchaseprice"},
+    "cost_total": {"costbasis", "costbasistotal", "totalcost", "totalcostbasis", "costbasiscb", "bookvalue",
+                   "costbasisamount", "totalcostbasisamount"},
+    "name": {"description", "name", "securityname", "companyname", "security", "securitydescription",
+             "investmentname"},
+}
+CSV_LABELS = {"symbol": "symbol", "shares": "shares", "cost_each": "average cost per share",
+              "cost_total": "total cost (divided by shares)", "name": "name"}
+NOT_HOLDINGS = re.compile(r"\b(cash|total|pending|money market|sweep|margin|core position)\b", re.I)
+
+
+# Plain-English explanations found through the search box.
+# Plain-English explanations the search bar can open: (term, other words people might type, text, page)
+GLOSSARY = [
+    ("Yield curve", "treasury bonds rates maturities", "A line showing what the U.S. government pays to borrow for "
+     "different lengths of time, from 1 month to 30 years. Normally it slopes upward.", "Bond Market"),
+    ("Inverted yield curve", "inversion recession signal", "When short-term Treasury yields are higher than "
+     "long-term ones. Inversions have come before most U.S. recessions since the 1970s, though not every time.",
+     "Bond Market"),
+    ("2s10s spread", "2y 10y spread 10y-2y", "The 10-year Treasury yield minus the 2-year yield. Below zero means "
+     "the yield curve is inverted.", "Bond Market"),
+    ("Moving average", "50-day 200-day ma trend", "The average closing price over the last 50 or 200 trading days. "
+     "It smooths out daily noise so the trend is easier to see.", "Markets"),
+    ("Market cap", "market capitalization size value", "Share price × number of shares — what the whole company is "
+     "worth on the stock market.", "Markets"),
+    ("Sector ETFs", "sectors xlk xlf xle spdr", "Funds that hold all the S&P 500 companies in one sector, such as "
+     "XLK for technology or XLE for energy.", "Markets"),
+    ("Dividend yield", "dividends income yield", "A year of dividends per share divided by the share price — the "
+     "income you get as a percentage of what the stock costs.", "Portfolio"),
+    ("Ex-dividend date", "ex date dividend date", "You need to own the shares before this date to receive the next "
+     "dividend payment.", "Calendar"),
+    ("Average cost", "cost basis avg cost", "The total you paid for your shares divided by how many you own. "
+     "Selling some shares doesn't change it.", "Portfolio"),
+    ("Realized vs unrealized gains", "realised profit sold capital gains", "Realized gains come from shares you've "
+     "sold (see Sales History); unrealized gains are on shares you still own.", "Portfolio"),
+    ("CPI (inflation)", "consumer price index inflation prices", "The Consumer Price Index tracks the prices of "
+     "everyday goods and services. Its yearly change is the most-watched measure of inflation.", "Calendar"),
+    ("Jobs report", "employment situation unemployment payrolls nonfarm", "The monthly Employment Situation report: "
+     "how many jobs the economy added and the unemployment rate.", "Calendar"),
+    ("FOMC / Fed meeting", "federal reserve interest rate decision powell", "The Federal Reserve's committee meets "
+     "eight times a year to set short-term interest rates. Decisions are announced at 2:00 PM ET.", "Calendar"),
+    ("Earnings beat / miss", "eps estimate surprise earnings call report", "Each quarter companies report "
+     "earnings per share (EPS). A beat means EPS came in above what analysts expected; a miss means below. "
+     "The earnings box beside a company's name shows the last report and any call coming up this week.",
+     "Markets"),
+    ("Media bias rating", "allsides bias left right center", "AllSides rates news outlets Left, Lean Left, Center, "
+     "Lean Right or Right, based on reader surveys and editorial reviews.", "News"),
+]
+
+
 class LazyModule:
     """Imports a heavy library the first time it's used so the window can open ~2 s sooner.
     The first use always happens on a background thread, keeping the UI responsive."""

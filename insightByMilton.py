@@ -41,13 +41,15 @@ from matplotlib.ticker import FuncFormatter, MaxNLocator
 from insight_core import (
     APP_NAME, article_access, beat_word, BIAS_COLORS, BIAS_MEANING, BIAS_SCALE, BIG_STOCKS, blend, BLOG_URL,
     build_palette, _CACHE, _CACHE_LOCK, _cached, check_article_access, clock_time, CLOSED_MARKET_MINUTES,
-    COLOR_NAMES, COLOR_PRESETS, company_names, compose_brief, CONTACT_EMAIL, contrast, DATA_DIR, DEFAULT_PACE,
+    COLOR_NAMES, COLOR_PRESETS, company_names, compose_brief, CONTACT_EMAIL, contrast, CSV_COLUMNS, CSV_LABELS,
+    DATA_DIR, DEFAULT_PACE,
     DEFAULT_WATCHLIST, describe_cutoffs, EARNINGS_NEWS, earnings_summary, EASTERN, explain, fetch_all_news,
     fetch_calendar, fetch_earnings, fetch_history, fetch_index_history, fetch_info, fetch_milton_articles,
     fetch_movers, fetch_portfolio, fetch_portfolio_history, fetch_quotes, fetch_stock_news, fetch_treasury,
     fmt_big, fmt_change, fmt_money, fmt_pct, fmt_price, forget_quotes, forget_symbol, FUNDAMENTALS, http_get,
-    INDEXES, is_hex, is_missing, judge_metric, latest_release, load_symbol, luminance, market_status,
-    MATURITIES, needs_access_check, newest_first, NEWS_SOURCES, NEWS_TOPICS, note_rate_limit, now_eastern,
+    GLOSSARY, INDEXES, is_hex, is_missing, judge_metric, latest_release, load_symbol, luminance, market_status,
+    MATURITIES, needs_access_check, newest_first, NEWS_SOURCES, NEWS_TOPICS, NOT_HOLDINGS, note_rate_limit,
+    now_eastern,
     OVERVIEW_RANGES, pd, prefetch, QUOTES, RANGE_WORDS, RANGES, rate_limit_text, rate_limited, REFRESH_PACES,
     refresh_words, RELEASES_URL, search_symbol, SECTORS, SETUP_URL, short_date, SITE_URL, SNAPSHOT,
     SOURCES_BY_ID, THEMES, TICK_FORMATS, TICKER_RE, tidy_name, time_ago, TOPIC_PATTERNS, version_numbers, yf,
@@ -196,25 +198,7 @@ def fetch_images(urls, max_size=(720, 720)):
 # 5. Background worker — runs slow calls off the UI thread
 # -----------------------------------------------------------------------------
 # --- portfolio CSV import --------------------------------------------------------------
-# Column names seen in broker exports (Fidelity, Schwab, Vanguard, Robinhood, E*TRADE…) and in
-# home-made spreadsheets, with spaces and punctuation removed.
-CSV_COLUMNS = {
-    "symbol": {"symbol", "ticker", "tickersymbol", "symbolcusip", "securitysymbol", "stocksymbol", "instrument",
-               "code"},
-    "shares": {"quantity", "shares", "qty", "qtyquantity", "sharesquantity", "quantityshares", "units",
-               "sharesheld", "numberofshares", "position", "currentquantity", "shareqty", "sharesowned"},
-    "cost_each": {"averagecost", "avgcost", "averagecostbasis", "costpershare", "averageprice", "avgprice",
-                  "purchaseprice", "pricepaid", "costbasispershare", "averagecostpershare", "unitcost", "buyprice",
-                  "averagepurchaseprice", "avgcostpershare", "avgcostshare", "averagecostshare", "costshare", "cost",
-                  "averagecostprice", "avgpurchaseprice"},
-    "cost_total": {"costbasis", "costbasistotal", "totalcost", "totalcostbasis", "costbasiscb", "bookvalue",
-                   "costbasisamount", "totalcostbasisamount"},
-    "name": {"description", "name", "securityname", "companyname", "security", "securitydescription",
-             "investmentname"},
-}
-CSV_LABELS = {"symbol": "symbol", "shares": "shares", "cost_each": "average cost per share",
-              "cost_total": "total cost (divided by shares)", "name": "name"}
-NOT_HOLDINGS = re.compile(r"\b(cash|total|pending|money market|sweep|margin|core position)\b", re.I)
+# (The column names they use live in insight_core.py, shared with the web version.)
 
 
 def _csv_key(header):
@@ -2580,43 +2564,6 @@ class InfoDialog(tk.Toplevel):
                       f"+{app.winfo_rooty() + (app.winfo_height() - self.winfo_reqheight()) // 3}")
         set_dark_titlebar(self, DARK_UI)
 
-
-# Plain-English explanations the search bar can open: (term, other words people might type, text, page)
-GLOSSARY = [
-    ("Yield curve", "treasury bonds rates maturities", "A line showing what the U.S. government pays to borrow for "
-     "different lengths of time, from 1 month to 30 years. Normally it slopes upward.", "Bond Market"),
-    ("Inverted yield curve", "inversion recession signal", "When short-term Treasury yields are higher than "
-     "long-term ones. Inversions have come before most U.S. recessions since the 1970s, though not every time.",
-     "Bond Market"),
-    ("2s10s spread", "2y 10y spread 10y-2y", "The 10-year Treasury yield minus the 2-year yield. Below zero means "
-     "the yield curve is inverted.", "Bond Market"),
-    ("Moving average", "50-day 200-day ma trend", "The average closing price over the last 50 or 200 trading days. "
-     "It smooths out daily noise so the trend is easier to see.", "Markets"),
-    ("Market cap", "market capitalization size value", "Share price × number of shares — what the whole company is "
-     "worth on the stock market.", "Markets"),
-    ("Sector ETFs", "sectors xlk xlf xle spdr", "Funds that hold all the S&P 500 companies in one sector, such as "
-     "XLK for technology or XLE for energy.", "Markets"),
-    ("Dividend yield", "dividends income yield", "A year of dividends per share divided by the share price — the "
-     "income you get as a percentage of what the stock costs.", "Portfolio"),
-    ("Ex-dividend date", "ex date dividend date", "You need to own the shares before this date to receive the next "
-     "dividend payment.", "Calendar"),
-    ("Average cost", "cost basis avg cost", "The total you paid for your shares divided by how many you own. "
-     "Selling some shares doesn't change it.", "Portfolio"),
-    ("Realized vs unrealized gains", "realised profit sold capital gains", "Realized gains come from shares you've "
-     "sold (see Sales History); unrealized gains are on shares you still own.", "Portfolio"),
-    ("CPI (inflation)", "consumer price index inflation prices", "The Consumer Price Index tracks the prices of "
-     "everyday goods and services. Its yearly change is the most-watched measure of inflation.", "Calendar"),
-    ("Jobs report", "employment situation unemployment payrolls nonfarm", "The monthly Employment Situation report: "
-     "how many jobs the economy added and the unemployment rate.", "Calendar"),
-    ("FOMC / Fed meeting", "federal reserve interest rate decision powell", "The Federal Reserve's committee meets "
-     "eight times a year to set short-term interest rates. Decisions are announced at 2:00 PM ET.", "Calendar"),
-    ("Earnings beat / miss", "eps estimate surprise earnings call report", "Each quarter companies report "
-     "earnings per share (EPS). A beat means EPS came in above what analysts expected; a miss means below. "
-     "The earnings box beside a company's name shows the last report and any call coming up this week.",
-     "Markets"),
-    ("Media bias rating", "allsides bias left right center", "AllSides rates news outlets Left, Lean Left, Center, "
-     "Lean Right or Right, based on reader surveys and editorial reviews.", "News"),
-]
 
 SEARCH_GROUPS = ["GO TO", "ACTIONS", "YOUR STUFF", "NEWS", "HELP", "STOCKS"]
 

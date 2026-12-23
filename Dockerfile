@@ -18,7 +18,7 @@ COPY insight_core.py icon.ico ./
 COPY assets/logo.png assets/logo-dark.png assets/
 COPY web web
 
-# Run as an ordinary user. yfinance keeps its own small cookie file in this user's home folder.
+# Run as an ordinary user.
 RUN useradd --create-home insight
 USER insight
 
