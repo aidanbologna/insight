@@ -1,8 +1,9 @@
 """The one doorway to market data.
 
 Every price, chart and company fact the server hands out comes through a MarketSource. Today that is
-Yahoo Finance (web/yahoo.py). Using another provider means writing one more class with these five
-methods and passing it to create_app(); the cache, the limits and the pages don't change.
+Yahoo Finance (web/yahoo.py). Using another provider means writing one more class with these methods and
+passing it to create_app(); the cache, the limits and the pages don't change. News, Treasury yields and the
+economic calendar come from their own publishers instead (web/feeds.py).
 
 Answers are plain Python data (dicts, lists, numbers, datetimes) so nothing above this line needs to
 know which library fetched them.
@@ -71,9 +72,32 @@ class MarketSource:
         """Matches for a company name or ticker, best first: [{"symbol", "name", "type", "exchange"}]."""
         raise NotImplementedError
 
+    def indexes(self, range_key):
+        """The big U.S. indexes over one of insight_core.OVERVIEW_RANGES, on one shared list of times:
+        {"t": [unix seconds], "series": {symbol: [closes]}}. None when there is nothing."""
+        raise NotImplementedError
+
+    def closes(self, symbols):
+        """Five years of daily closes for these symbols and the S&P 500 (^GSPC), shaped like indexes()."""
+        raise NotImplementedError
+
+    def movers(self, kind):
+        """"day_gainers", "day_losers" or "most_actives": [{"symbol", "name", "price", "pct"}], biggest first."""
+        raise NotImplementedError
+
+    def profile(self, symbol):
+        """What the Portfolio and Calendar pages need about one symbol:
+        {"symbol", "name", "type", "sector", "dividend" (a year, per share), "last_dividend",
+         "earnings" (the next report, like earnings()["next"]), "ex_dividend", "dividend_paid"}. None if unknown."""
+        raise NotImplementedError
+
     def backoff_seconds(self):
         """Seconds the source wants to be left alone (0 while it is answering normally)."""
         return 0.0
+
+    def resting(self, kind):
+        """The same for one kind of answer, when some can still be asked for while others can't."""
+        return self.backoff_seconds()
 
     def is_rate_limit(self, error):
         """True when this error is the source saying "too many requests"."""

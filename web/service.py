@@ -14,6 +14,7 @@ import logging
 import threading
 import time
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 import insight_core as core
@@ -29,12 +30,24 @@ HISTORY_TTL_INTRADAY = 60
 DETAILS_TTL = 5 * 60
 EARNINGS_TTL = 6 * 3600
 SEARCH_TTL = 10 * 60
-PARTIAL_TTL = 20                    # a cut-short answer is asked for again soon
+MOVERS_TTL = 5 * 60
+PROFILE_TTL = 24 * 3600             # a company's sector and dividend rarely change
+NEWS_TTL = 10 * 60
+MILTON_TTL = 30 * 60
+TREASURY_TTL = 60 * 60              # published once each business day
+ECONOMY_TTL = 6 * 3600
+PARTIAL_TTL = 90                    # an answer that had to be worked out is asked for again soon
 UNKNOWN_TTL = 2 * 60                # "no such symbol" is remembered briefly, so typos don't hammer the source
 
 # What one fetch costs against the ceiling, in rough requests to the source.
-COST = {"quotes": 1, "history": 1, "details": 2, "earnings": 3, "search": 1}
+# Zero: it comes from somewhere else (news feeds, the Treasury...) and doesn't count.
+COST = {"quotes": 0.25, "history": 1, "details": 2, "earnings": 1, "search": 1, "movers": 1, "indexes": 1,
+        "closes": 1, "profile": 2, "news": 0, "stock_news": 0, "milton": 0, "treasury": 0, "economy": 0}
 KINDS = tuple(COST)
+OUTSIDE_NAMES = {"news": "the news sources", "stock_news": "the news sources", "milton": "The Milton Review",
+                 "treasury": "treasury.gov", "economy": "the government calendars"}
+SLOW = {"news", "milton", "treasury", "economy"}        # once held, the older answer is shown while a new one is fetched
+SLOW_LIMIT = 24 * 3600              # ...unless it is older than this
 OUTCOMES = ("ok", "empty", "failed", "rate_limited")
 JOIN_WAIT = 25                      # seconds a visitor waits for someone else's download of the same thing
 
@@ -58,7 +71,8 @@ class _Entry:
 def _weight(value):
     """Roughly how many numbers an answer holds, so a five-year chart counts for more than a price."""
     if isinstance(value, dict):
-        return 1 + sum(len(v) for v in value.values() if isinstance(v, list))
+        return 1 + sum(len(v) if isinstance(v, list) else _weight(v) for v in value.values()
+                       if isinstance(v, (list, dict)))
     if isinstance(value, list):
         return 1 + len(value)
     return 1
@@ -94,8 +108,8 @@ class Pacer:
 
 class DataService:
     def __init__(self, source, per_minute=120, burst=30, max_wait=8.0, max_entries=2000, max_numbers=1_500_000,
-                 clock=time.time, sleep=time.sleep):
-        self.source = source
+                 clock=time.time, sleep=time.sleep, feeds=None):
+        self.source, self.feeds = source, feeds
         self.clock = clock
         self.max_wait, self.max_entries, self.max_numbers = max_wait, max_entries, max_numbers
         self._numbers = 0               # the weight of everything in memory (see _weight)
@@ -110,7 +124,7 @@ class DataService:
         self.ceiling = {"waited": 0, "turned_away": 0, "held_back": 0}
         self.problems = deque(maxlen=25)
 
-    # --- the five kinds of answer ---------------------------------------------------------------
+    # --- the kinds of answer --------------------------------------------------------------------
     def quotes(self, symbols):
         """({symbol: Answer} for the symbols that have a price, [symbols without one])."""
         answers = self._get_many("quotes", list(symbols), lambda found: QUOTE_TTL, self.source.quotes)
@@ -133,6 +147,67 @@ class DataService:
         return self._get("search", query.lower(), lambda found: SEARCH_TTL,
                          lambda: self.source.search(query) or None)
 
+    def movers(self, kind):
+        return self._get("movers", kind, lambda found: MOVERS_TTL, lambda: self.source.movers(kind) or None)
+
+    def indexes(self, range_key):
+        daily = core.OVERVIEW_RANGES[range_key][1] in ("1d", "1wk")
+        return self._get("indexes", range_key, lambda found: HISTORY_TTL_DAILY if daily else HISTORY_TTL_INTRADAY,
+                         lambda: self.source.indexes(range_key))
+
+    def closes(self, symbols):
+        symbols = tuple(sorted(symbols))
+        return self._get("closes", symbols, lambda found: HISTORY_TTL_DAILY, lambda: self.source.closes(symbols))
+
+    def profiles(self, symbols):
+        """{symbol: Answer}: a few companies at a time, so a long watchlist doesn't arrive as one burst."""
+        def fetch_many(keys):
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                found = dict(zip(keys, pool.map(self._profile_or_none, keys)))
+            return {key: value for key, value in found.items() if value}
+        answers, symbols = {}, list(dict.fromkeys(symbols))
+        for i in range(0, len(symbols), 6):
+            try:
+                answers.update(self._get_many("profile", symbols[i:i + 6], lambda found: DETAILS_TTL if
+                                              found.get("partial") else PROFILE_TTL, fetch_many))
+            except (SourceBusy, SourceFailed):
+                continue                # the others are still worth having
+        return answers
+
+    def _profile_or_none(self, symbol):
+        try:
+            return self.source.profile(symbol)
+        except (SourceBusy, SourceFailed):
+            return None
+
+    # --- from their own publishers (web/feeds.py) ---------------------------------------------------
+    def news(self):
+        return self._get("news", "all", lambda found: NEWS_TTL, self.feeds.news)
+
+    def stock_news(self, symbol, info):
+        return self._get("stock_news", symbol, lambda found: NEWS_TTL,
+                         lambda: self.feeds.stock_news(symbol, info, self.news().value))
+
+    def milton(self):
+        return self._get("milton", "all", lambda found: MILTON_TTL, lambda: self.feeds.milton() or None)
+
+    def treasury(self):
+        return self._get("treasury", "all", lambda found: TREASURY_TTL, self.feeds.treasury)
+
+    def economy(self):
+        """The calendar of economic reports. If a publisher couldn't be reached, look again sooner."""
+        return self._get("economy", "all", lambda found: 30 * 60 if found.get("failed") else ECONOMY_TTL,
+                         self.feeds.economy)
+
+    def warm_up(self):
+        """Fetch what most visitors open first, one thing after another, so they don't wait for it."""
+        for ask in (self.milton, lambda: self.movers("day_gainers"), self.news, self.treasury, self.economy,
+                    lambda: self.profiles([w["symbol"] for w in core.DEFAULT_WATCHLIST])):
+            try:
+                ask()
+            except Exception as exc:
+                log.info("warm-up skipped one thing: %s", exc)
+
     def notice(self):
         """A sentence for the page when it is being shown older numbers."""
         holding = self.source.backoff_seconds()
@@ -145,14 +220,41 @@ class DataService:
         def fetch_one(keys):
             value = fetch()
             return {} if value is None else {key: value}
+        if kind in SLOW:
+            older = self._older(kind, key)
+            if older is not None:
+                threading.Thread(target=self._refresh, args=(kind, key, ttl, fetch_one), daemon=True).start()
+                return older
         return self._get_many(kind, [key], ttl, fetch_one)[key]
+
+    def _older(self, kind, key):
+        """The answer in memory when its lifetime is over but it is still good enough to show."""
+        with self._lock:
+            entry = self._entries.get((kind, key))
+            age = self.clock() - entry.fetched if entry and entry.value is not None else None
+            if age is None or not entry.ttl <= age < SLOW_LIMIT:
+                return None
+            return Answer(entry.value, entry.fetched)
+
+    def _refresh(self, kind, key, ttl, fetch_one):
+        with self._lock:
+            if (kind, key) in self._flights:
+                return              # someone is already on it
+        try:
+            self._get_many(kind, [key], ttl, fetch_one)
+        except (SourceBusy, SourceFailed):
+            pass                    # it is in the log, and the older answer is still being shown
+
+    def _resting(self, kind):
+        """Seconds to leave the source alone for this kind of answer. The other publishers never rest."""
+        return self.source.resting(kind) if COST[kind] else 0.0
 
     def _get_many(self, kind, keys, ttl, fetch_many):
         """An Answer for every key. Fresh ones come from memory; the rest are fetched in one call,
         unless someone else is already fetching them or the source has asked to be left alone."""
         keys = list(dict.fromkeys(keys))
         answers, mine, theirs, held = {}, [], {}, []
-        holding = self.source.backoff_seconds()
+        holding = self._resting(kind)
         with self._lock:
             now = self.clock()
             for key in keys:
@@ -185,7 +287,7 @@ class DataService:
         missing = [key for key in keys if key not in answers]
         if missing:
             if problem is None:     # held back, or someone else's download failed or didn't land in time
-                holding = self.source.backoff_seconds()
+                holding = self._resting(kind)
                 problem = (SourceBusy(self._busy_text(holding), holding) if holding > 0 else
                            SourceFailed(f"{self.source.name} didn't answer in time. Please try again."))
             if len(missing) == len(keys):
@@ -199,7 +301,7 @@ class DataService:
         Returns the problem to tell anyone left without an answer (None when the source answered)."""
         found, outcome, problem, holding = {}, None, None, 0.0
         try:
-            waited = self.pacer.acquire(COST[kind] * len(keys), self.max_wait)
+            waited = self.pacer.acquire(COST[kind] * len(keys), self.max_wait) if COST[kind] else 0.0
             if waited is None:      # the source is never asked, so there is no outcome to count
                 with self._lock:
                     self.ceiling["turned_away"] += 1
@@ -216,13 +318,14 @@ class DataService:
                 error = exc
                 limited = isinstance(exc, SourceBusy) or self.source.is_rate_limit(exc)
                 outcome = "rate_limited" if limited else "failed"
-            holding = self.source.backoff_seconds()
+            holding = self._resting(kind)
             if outcome == "empty" and holding > 0:
                 outcome = "rate_limited"        # it answered nothing because it is turning us away
             if outcome == "rate_limited":
                 problem = SourceBusy(self._busy_text(holding or 60), holding or 60)
             elif outcome == "failed":
-                problem = SourceFailed(f"Couldn't reach {self.source.name}. Please try again shortly.")
+                name = self.source.name if COST[kind] else OUTSIDE_NAMES.get(kind, "that source")
+                problem = SourceFailed(f"Couldn't reach {name}. Please try again shortly.")
             if problem:
                 self._note_problem(kind, keys, outcome, error or problem)
             return problem
@@ -292,6 +395,7 @@ class DataService:
                 "ceiling": dict(self.ceiling, per_minute=round(self.pacer.rate * 60),
                                 burst=round(self.pacer.burst)),
                 "problems": list(self.problems),
+                "doors": self.source.doors() if hasattr(self.source, "doors") else [],
             }
 
 

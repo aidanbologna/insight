@@ -6,8 +6,9 @@ import time
 
 import insight_core as core
 
-MAX_SYMBOLS = 25                # symbols in one /api/quotes request
+MAX_SYMBOLS = 40                # symbols in one /api/quotes request: the Markets page asks for 33
 SEARCH_RE = re.compile(r"[\w .&'\-^=]{1,40}")
+MOVERS = ("day_gainers", "day_losers", "most_actives")
 QUIET_AFTER = 10 * 60           # seconds after which a visitor's address is forgotten
 
 
@@ -28,12 +29,12 @@ def clean_symbol(text):
     return symbol
 
 
-def clean_symbols(text):
+def clean_symbols(text, most=MAX_SYMBOLS):
     parts = [part for part in (text or "").split(",") if part.strip()]
     if not parts:
         raise BadRequest("Add at least one symbol, for example ?symbols=AAPL,MSFT.")
-    if len(parts) > MAX_SYMBOLS:
-        raise BadRequest(f"That's too many symbols at once. The most is {MAX_SYMBOLS}.")
+    if len(parts) > most:
+        raise BadRequest(f"That's too many symbols at once. The most is {most}.")
     return list(dict.fromkeys(clean_symbol(part) for part in parts))
 
 
@@ -42,6 +43,19 @@ def clean_range(text):
     if key not in core.RANGES:
         raise BadRequest("Unknown range. Use one of " + ", ".join(core.RANGES) + ".")
     return key
+
+
+def clean_overview_range(text):
+    key = (text or "").strip().upper()
+    if key not in core.OVERVIEW_RANGES:
+        raise BadRequest("Unknown range. Use one of " + ", ".join(core.OVERVIEW_RANGES) + ".")
+    return key
+
+
+def clean_mover(text):
+    if text not in MOVERS:
+        raise BadRequest("Unknown list. Use one of " + ", ".join(MOVERS) + ".")
+    return text
 
 
 def clean_query(text):

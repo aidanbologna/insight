@@ -5,23 +5,32 @@
 
 Every /api/ answer is plain data. Market data always goes  visitor -> limits -> DataService (cache)
 -> MarketSource, so there is one place to change the limits and one place to change the source.
+
+The pages are one app (static/index.html and its scripts). The server fills in each address's own title
+and description, so a link to /markets/AAPL or /bonds says what it is before any script has run.
 """
 
+import hashlib
+import html
 import logging
 import os
 import sys
+import threading
 import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 import insight_core as core
 
 from . import WEB_VERSION, shape
 from .config import Settings
-from .limits import BadRequest, NotFound, VisitorLimiter, clean_query, clean_range, clean_symbol, clean_symbols
+from .content import PAGES, content_js
+from .limits import (BadRequest, NotFound, VisitorLimiter, clean_mover, clean_overview_range, clean_query,
+                     clean_range, clean_symbol, clean_symbols)
 from .service import DataService
 from .source import SourceBusy, SourceFailed
 
@@ -30,11 +39,16 @@ ROOT = os.path.dirname(HERE)
 STATIC = os.path.join(HERE, "static")
 log = logging.getLogger("insight.web")
 
+# Pictures may come from any https address, because headlines show their publisher's own. The app may be
+# shown inside a page of The Milton Review and nowhere else.
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "strict-origin-when-cross-origin",
-    "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'",
+    "Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob: https:; object-src 'none'; "
+                               "base-uri 'self'; form-action 'self' mailto:; frame-ancestors 'self' "
+                               "https://www.themiltonreview.net https://themiltonreview.net https://*.filesusr.com",
 }
+YEAR = "public, max-age=31536000, immutable"
 
 
 def theme_css():
@@ -87,21 +101,38 @@ def memory_mb():
     return None
 
 
-def create_app(source=None, settings=None, clock=time.time, sleep=time.sleep):
-    """Build the server. Tests pass their own source, settings and clock."""
+def fingerprint(*texts):
+    """A short code that changes whenever any file of the pages does, so browsers fetch the new ones."""
+    digest = hashlib.sha256("".join(texts).encode())
+    for name in sorted(os.listdir(STATIC)):
+        path = os.path.join(STATIC, name)
+        if os.path.isfile(path):
+            with open(path, "rb") as f:
+                digest.update(name.encode() + f.read())
+    return digest.hexdigest()[:10]
+
+
+def create_app(source=None, settings=None, clock=time.time, sleep=time.sleep, feeds=None):
+    """Build the server. Tests pass their own sources, settings and clock."""
     settings = settings or Settings.from_env()
     if source is None:
         from .yahoo import YahooSource
         source = YahooSource()
+    if feeds is None:
+        from .feeds import Feeds
+        feeds = Feeds()
     service = DataService(source, per_minute=settings.source_per_minute, burst=settings.source_burst,
                           max_wait=settings.source_max_wait, max_entries=settings.cache_entries,
-                          max_numbers=settings.cache_numbers, clock=clock, sleep=sleep)
+                          max_numbers=settings.cache_numbers, clock=clock, sleep=sleep, feeds=feeds)
     visitors = VisitorLimiter(settings.visitor_per_minute, settings.visitor_burst, clock=clock)
-    css = theme_css()
+    css, words = theme_css(), content_js()
+    version = fingerprint(css, words)
 
     @asynccontextmanager
     async def lifespan(app):
         log.info("Insight by Milton web %s started. Data source: %s", WEB_VERSION, source.name)
+        if settings.warm_up:
+            threading.Timer(1.5, service.warm_up).start()
         yield
         totals = service.status()["totals"]
         log.info("Stopping after %d s. Fetches: %s", int(clock() - service.started), totals)
@@ -109,6 +140,7 @@ def create_app(source=None, settings=None, clock=time.time, sleep=time.sleep):
     app = FastAPI(title="Insight by Milton", version=WEB_VERSION, lifespan=lifespan,
                   docs_url=None, redoc_url=None, openapi_url=None)
     app.state.service, app.state.visitors, app.state.settings = service, visitors, settings
+    app.add_middleware(GZipMiddleware, minimum_size=900)
 
     def address_of(request):
         if settings.visitor_address == "forwarded":     # behind a host's proxy the socket is the proxy
@@ -137,6 +169,8 @@ def create_app(source=None, settings=None, clock=time.time, sleep=time.sleep):
             response.headers.setdefault(name, value)
         if path.startswith("/api/"):
             response.headers.setdefault("Cache-Control", "no-store")
+        elif path.startswith("/static/"):       # the address carries the version, so it can be kept for good
+            response.headers["Cache-Control"] = YEAR if request.query_params.get("v") == version else "no-cache"
         return response
 
     @app.exception_handler(BadRequest)
@@ -173,6 +207,31 @@ def create_app(source=None, settings=None, clock=time.time, sleep=time.sleep):
         priced, missing = service.quotes(wanted)
         return shape.quotes(service, priced, missing)
 
+    @app.get("/api/movers")
+    def movers(kind: str = "day_gainers"):
+        kind = clean_mover(kind)
+        return shape.movers(service, kind, service.movers(kind))
+
+    @app.get("/api/indexes")
+    def indexes(range: str = "1M"):
+        range_key = clean_overview_range(range)
+        answer = service.indexes(range_key)
+        if answer.value is None:
+            raise NotFound("No index prices for this range.")
+        return shape.lines(service, range_key, core.RANGE_WORDS[range_key], answer)
+
+    @app.get("/api/closes")
+    def closes(symbols: str = ""):
+        """Five years of closes for a portfolio, next to the S&P 500."""
+        answer = service.closes(clean_symbols(symbols))
+        if answer.value is None:
+            raise NotFound("No prices found for these symbols.")
+        return shape.lines(service, "5Y", core.RANGE_WORDS["5Y"], answer)
+
+    @app.get("/api/profiles")
+    def profiles(symbols: str = ""):
+        return shape.profiles(service, service.profiles(clean_symbols(symbols)))
+
     @app.get("/api/history/{symbol}")
     def history(symbol: str, range: str = "1Y"):
         symbol, range_key = clean_symbol(symbol), clean_range(range)
@@ -195,6 +254,46 @@ def create_app(source=None, settings=None, clock=time.time, sleep=time.sleep):
                 earnings = None                              # the rest of the page is still worth showing
         return shape.stock(service, symbol, details, earnings)
 
+    @app.get("/api/stock/{symbol}/news")
+    def stock_news(symbol: str):
+        symbol = clean_symbol(symbol)
+        try:
+            details = service.details(symbol).value or {}
+        except (SourceBusy, SourceFailed):
+            details = {}                                     # well-known names can still be looked for
+        answer, coverage = service.stock_news(symbol, details), None
+        if answer.value and details.get("quoteType") == "EQUITY":
+            try:
+                last = ((service.earnings(symbol).value or {}).get("last") or {}).get("date")
+                coverage = feeds.earnings_story(symbol, answer.value["names"],
+                                                answer.value["stories"] + answer.value["more"], last)
+            except (SourceBusy, SourceFailed):
+                pass
+        return shape.stock_news(symbol, answer, coverage)
+
+    @app.get("/api/news")
+    def news():
+        return shape.news(service.news())
+
+    @app.get("/api/news/{outlet}")
+    def outlet_news(outlet: str):
+        if outlet not in core.SOURCES_BY_ID:
+            raise NotFound("That isn't one of the 24 outlets.")
+        return shape.outlet(outlet, service.news())
+
+    @app.get("/api/articles")
+    def articles():
+        return shape.articles(service.milton())
+
+    @app.get("/api/treasury")
+    def treasury():
+        return shape.treasury(service.treasury())
+
+    @app.get("/api/calendar")
+    def calendar(symbols: str = ""):
+        wanted = clean_symbols(symbols, most=40) if symbols.strip(", ") else []
+        return shape.calendar(service.economy(), service.profiles(wanted) if wanted else {})
+
     @app.get("/api/search")
     def search(q: str = ""):
         query = clean_query(q)
@@ -212,20 +311,92 @@ def create_app(source=None, settings=None, clock=time.time, sleep=time.sleep):
         return report
 
     # --- pages ------------------------------------------------------------------------------------
-    def page(name):
-        return FileResponse(os.path.join(STATIC, name), headers={"Cache-Control": "no-cache"})
+    with open(os.path.join(STATIC, "index.html"), encoding="utf-8") as f:
+        shell = f.read().replace("{{version}}", version).replace("{{year}}", str(core.now_eastern().year))
 
-    @app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
-    def home():
-        return page("index.html")
+    def address(request):
+        return (settings.address or str(request.base_url)).rstrip("/")
+
+    def page(request, spec, path=None, title=None, description=None, status=200):
+        """The app's one page, with this address's own title, description and heading filled in."""
+        text, base = shell, address(request)
+        for name, value in (("title", title or spec["title"]), ("description", description or spec["description"]),
+                            ("address", base + (path or spec["path"])), ("base", base), ("heading", spec["name"]),
+                            ("page", spec["id"])):
+            text = text.replace("{{" + name + "}}", html.escape(value, quote=True))
+        return HTMLResponse(text, status_code=status, headers={"Cache-Control": "no-cache"})
+
+    def add_page(spec):
+        @app.api_route(spec["path"], methods=["GET", "HEAD"], include_in_schema=False)
+        def show(request: Request):
+            return page(request, spec)
+
+    for spec in PAGES:
+        add_page(spec)
+    by_id = {spec["id"]: spec for spec in PAGES}
+
+    @app.api_route("/markets/{symbol}", methods=["GET", "HEAD"], include_in_schema=False)
+    def stock_page(request: Request, symbol: str):
+        symbol = clean_symbol(symbol)
+        name = dict(core.BIG_STOCKS).get(symbol)
+        return page(request, by_id["markets"], f"/markets/{symbol}",
+                    f"{name + ' (' + symbol + ')' if name else symbol} stock chart, ratings and earnings | {core.APP_NAME}",
+                    f"{name or symbol}: price chart from one day to all time, key statistics, the last earnings report in "
+                    "plain English and a rating of its fundamentals. Free, no account.")
+
+    @app.api_route("/news/{outlet}", methods=["GET", "HEAD"], include_in_schema=False)
+    def outlet_page(request: Request, outlet: str):
+        known = core.SOURCES_BY_ID.get(outlet)
+        if not known:
+            return page(request, by_id["news"], status=404)
+        return page(request, by_id["news"], f"/news/{outlet}",
+                    f"{known['name']}: bias rating and top business stories | {core.APP_NAME}",
+                    f"{known['name']} is rated {known['bias']} by AllSides. See what it covers, who owns it and its "
+                    "latest business headlines.")
 
     @app.api_route("/status", methods=["GET", "HEAD"], include_in_schema=False)
     def status_page():
-        return page("status.html")
+        return FileResponse(os.path.join(STATIC, "status.html"), headers={"Cache-Control": "no-cache"})
+
+    @app.get("/robots.txt", include_in_schema=False)
+    def robots(request: Request):
+        return PlainTextResponse(f"User-agent: *\nDisallow: /api/\nDisallow: /status\n\n"
+                                 f"Sitemap: {address(request)}/sitemap.xml\n")
+
+    @app.get("/sitemap.xml", include_in_schema=False)
+    def sitemap(request: Request):
+        paths = [spec["path"] for spec in PAGES] + [f"/markets/{symbol}" for symbol, _ in core.BIG_STOCKS]
+        lines = "".join(f"  <url><loc>{html.escape(address(request) + path)}</loc></url>\n" for path in paths)
+        return Response('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/'
+                        f'sitemap/0.9">\n{lines}</urlset>\n', media_type="application/xml")
 
     @app.get("/theme.css", include_in_schema=False)
     def theme():
         return Response(css, media_type="text/css", headers={"Cache-Control": "public, max-age=3600"})
+
+    @app.get("/content.js", include_in_schema=False)
+    def words_for_the_pages(v: str = ""):
+        return Response(words, media_type="text/javascript",
+                        headers={"Cache-Control": YEAR if v == version else "no-cache"})
+
+    @app.get("/sw.js", include_in_schema=False)
+    def service_worker():
+        """Keeps the app's own files in the browser, so it opens at once even while the server is waking."""
+        with open(os.path.join(STATIC, "sw.js"), encoding="utf-8") as f:
+            return Response(f.read().replace("{{version}}", version), media_type="text/javascript",
+                            headers={"Cache-Control": "no-cache"})
+
+    @app.get("/manifest.webmanifest", include_in_schema=False)
+    def manifest():
+        return FileResponse(os.path.join(STATIC, "manifest.webmanifest"), media_type="application/manifest+json",
+                            headers={"Cache-Control": "no-cache"})
+
+    @app.exception_handler(404)
+    async def no_such_page(request: Request, error):
+        if request.url.path.startswith(("/api/", "/static/", "/assets/")) or "." in request.url.path:
+            return problem(404, "not_found", "There is nothing at this address.")
+        return page(request, dict(by_id["home"], id="missing", name="Page not found"), request.url.path,
+                    f"Page not found | {core.APP_NAME}", status=404)
 
     def shared_file(route, *parts):
         path = os.path.join(ROOT, *parts)
