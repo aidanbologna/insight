@@ -1,0 +1,10 @@
+{"@context": "https://schema.org", "@type": "SoftwareApplication", "@id": "https://www.themiltonreview.net/insight#app",
+ "name": "Insight by Milton", "url": "https://www.themiltonreview.net/insight",
+ "description": "A free stock market app in plain English from The Milton Review. It rates 18 numbers for any company as good, fair or weak and explains each one, and shows prices, charts, news from 24 outlets, Treasury yields and the economic calendar.",
+ "applicationCategory": "FinanceApplication", "operatingSystem": "Any web browser, Windows 10, Windows 11", "softwareVersion": "12.1", "dateModified": "2026-12-23",
+ "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+ "downloadUrl": "https://github.com/aidanbologna/insight/releases/latest/download/InsightByMilton-Setup.exe",
+ "screenshot": "PICTURE:hero-milton",
+ "sameAs": ["https://insight-by-milton.onrender.com/", "https://github.com/aidanbologna/insight"],
+ "author": {"@type": "Person", "name": "Aidan Bologna", "url": "https://www.themiltonreview.net/about-me"},
+ "publisher": {"@type": "Organization", "name": "The Milton Review", "url": "https://www.themiltonreview.net/"}}
