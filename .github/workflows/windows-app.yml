@@ -27,6 +27,10 @@ on:
 permissions:
   contents: write
 
+concurrency:                    # a newer change stops the build of an older one
+  group: windows-app-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   windows:
     runs-on: windows-latest
@@ -46,13 +50,9 @@ jobs:
         run: |
           mkdir -p pictures
           python installers/windows/build_installer.py 2>&1 | tee pictures/build.txt
-      - name: A normal-sized screen
-        shell: powershell
-        continue-on-error: true
-        run: Set-DisplayResolution -Width 1600 -Height 1000 -Force
       - name: Install it, open every page, remove it
         shell: bash
-        run: python installers/windows/check_build.py --pictures pictures 2>&1 | tee pictures/check.txt
+        run: python installers/windows/check_build.py --pictures pictures --screen 1600x1000 2>&1 | tee pictures/check.txt
       - name: Put the pictures on the build-check branch
         if: always()
         shell: bash
