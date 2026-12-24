@@ -669,6 +669,15 @@ def test_the_app_falls_back_when_the_combined_list_fails(app_prices):
     assert curl.fallback == [] and core.rate_limited() > 100
 
 
+def test_the_apps_index_chart_comes_in_one_request(app_prices):
+    pytest.importorskip("pandas")
+    curl = app_prices()
+    chart = core.fetch_index_history("1M")
+    assert curl.asked == [[symbol for _, symbol in core.INDEXES]]
+    assert list(chart.columns) == [symbol for _, symbol in core.INDEXES]
+    assert not chart.isna().any().any() and str(chart.index.tz) == "America/New_York"
+
+
 # --- the shared download cache of the Windows app ------------------------------------------------------
 def test_trim_cache_drops_the_oldest(monkeypatch):
     monkeypatch.setattr(core, "_CACHE", {("quote", f"S{i}"): (float(i), {}) for i in range(10)})
