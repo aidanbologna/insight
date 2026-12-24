@@ -4,8 +4,11 @@ Everything runs against a pretend data source and a pretend clock, so the tests 
 same result every time and never contact Yahoo. Set INSIGHT_LIVE_TEST=1 to add one real request.
 """
 
+import html
+import json
 import math
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -21,7 +24,7 @@ from web.app import create_app
 from web.config import Settings
 from web.limits import BadRequest, VisitorLimiter, clean_query, clean_range, clean_symbol, clean_symbols
 from web.service import DataService, Pacer
-from web.source import DETAIL_FIELDS, MarketSource, SourceBusy, SourceFailed
+from web.source import MarketSource, SourceBusy, SourceFailed
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -322,7 +325,8 @@ def test_the_ceiling_lets_a_burst_through_then_makes_callers_wait(clock):
 
 def test_a_full_queue_turns_visitors_away_without_asking_the_source(source, clock):
     limited = DataService(source, per_minute=60, burst=2, max_wait=1, clock=clock, sleep=clock.sleep)
-    limited.quotes(["AAPL", "MSFT"])                 # uses the whole burst
+    limited.history("AAPL", "1Y")
+    limited.history("MSFT", "1Y")                    # uses the whole burst
     with pytest.raises(SourceBusy):
         limited.details("AAPL")                      # costs 2: a two-second wait, more than allowed
     assert source.calls["details"] == []
@@ -353,7 +357,7 @@ def test_ticker_input_is_checked():
             clean_symbol(bad)
     assert clean_symbols("aapl, msft,AAPL") == ["AAPL", "MSFT"]
     with pytest.raises(BadRequest):
-        clean_symbols(",".join(f"A{i}" for i in range(26)))
+        clean_symbols(",".join(f"A{i}" for i in range(41)))
     with pytest.raises(BadRequest):
         clean_symbols(" , ")
     assert clean_range("1y") == "1Y"
@@ -513,55 +517,99 @@ def test_behind_a_proxy_visitors_are_told_apart(source, clock):
 
 def test_pages_and_theme_are_served(client):
     home = client.get("/")
-    assert home.status_code == 200 and "Market Snapshot" in home.text and "Today's brief" in home.text
+    assert home.status_code == 200 and "{{" not in home.text
     assert "default-src 'self'" in home.headers["content-security-policy"]
     assert client.head("/").status_code == 200
     assert "Fetches from the data source" in client.get("/status").text
     theme = client.get("/theme.css").text
     assert "--bg: #FDFBF7;" in theme and "--accent: #D47A5D;" in theme       # Milton cream and terracotta
     assert "--bg: #161513;" in theme and 'data-theme="dark"' in theme
-    for path in ("/static/style.css", "/static/home.js", "/static/theme.js", "/static/status.js",
-                 "/assets/logo.png", "/assets/logo-dark.png", "/favicon.ico"):
+    for path in ("/static/share.png", "/static/apple-touch-icon.png", "/assets/logo.png", "/assets/logo-dark.png",
+                 "/favicon.ico", "/content.js", "/sw.js", "/manifest.webmanifest"):
         assert client.get(path).status_code == 200, path
+    for name in re.findall(r'(?:src|href)="(/[^"]+)"', home.text):       # every file the page asks for is there
+        assert client.get(name).status_code == 200, name
+    worker = client.get("/sw.js").text
+    for name in re.findall(r'src="/static/([a-z]+\.js)', home.text):     # and is kept for opening offline
+        assert f'"{name}"' in worker, name
     assert client.get("/static/../app.py").status_code == 404
     assert client.get("/docs").status_code == 404
 
 
-# --- the Yahoo adapter, without Yahoo -----------------------------------------------------------------
-def test_yahoo_answers_are_turned_into_plain_data(monkeypatch):
-    pd = pytest.importorskip("pandas")
-    from web.yahoo import YahooSource
-    index = pd.date_range("2026-11-02", periods=3, freq="D", tz="America/New_York")
-    frame = pd.DataFrame({"Open": [1.0, 2.0, 3.0], "High": [1.5, 2.5, 3.5], "Low": [0.5, 1.5, 2.5],
-                          "Close": [1.23456789, 2.0, 3.0], "Volume": [10, 20, 30],
-                          "MA50": [math.nan, 2.0, 2.5], "MA200": [math.nan] * 3}, index=index)
-    monkeypatch.setattr(core, "fetch_history", lambda symbol, range_key: frame)
-    bars = YahooSource().history("AAPL", "1Y")
-    assert bars["interval"] == "1d" and bars["t"][0] == int(index[0].timestamp())
-    assert bars["close"] == [1.2346, 2.0, 3.0] and bars["ma50"] == [None, 2.0, 2.5] and bars["ma200"] == [None] * 3
-    monkeypatch.setattr(core, "fetch_history", lambda symbol, range_key: frame.iloc[0:0])
-    assert YahooSource().history("NOPE", "1Y") is None
-
-    raw = dict(APPLE, companyOfficers=[{"name": "Someone"}], beta=math.nan, somethingElse="x")
-    monkeypatch.setattr(core, "fetch_info", lambda symbol: raw)
-    facts = YahooSource().details("AAPL")
-    assert set(facts) <= set(DETAIL_FIELDS) and "beta" not in facts and facts["trailingPE"] == 30.0
-    monkeypatch.setattr(core, "fetch_info", lambda symbol: {"quoteType": "EQUITY", "regularMarketPrice": 5.0})
-    assert YahooSource().details("AAPL")["partial"] is True      # no sector, no margins: cut short
-    monkeypatch.setattr(core, "fetch_info", lambda symbol: {"trailingPegRatio": None})
-    assert YahooSource().details("NOPE") is None
+def test_every_address_says_what_it_is(client):
+    """What a search engine or a link preview reads, before any script has run."""
+    seen = set()
+    for path, words in {"/": "stock market", "/markets": "ratings", "/news": "24 outlets", "/watchlist": "alerts",
+                        "/portfolio": "portfolio tracker", "/calendar": "Fed", "/bonds": "yield curve", "/compare": "Compare",
+                        "/markets/AAPL": "Apple (AAPL)", "/markets/ZTS": "ZTS", "/news/wsj": "The Wall Street Journal"}.items():
+        text = client.get(path).text
+        title = html.unescape(re.search("<title>(.*?)</title>", text)[1])
+        description = html.unescape(re.search('name="description" content="(.*?)"', text)[1])
+        assert words in title and title.endswith("Insight by Milton") or path == "/", title
+        assert len(title) <= 75 and 70 <= len(description) <= 200, (path, len(title), len(description))
+        assert f'<link rel="canonical" href="http://testserver{path}">' in text
+        assert text.count("<h1") == 1
+        seen.add(title)
+    assert len(seen) == 11
+    assert "AAPL vs MSFT" in client.get("/compare?symbols=AAPL,MSFT").text
+    assert client.get("/compare?symbols=%3Cscript%3E").status_code == 200
+    assert "<script>x" not in client.get("/markets/%3Cscript%3Ex").text
+    assert client.get("/nowhere").status_code == 404 and client.get("/news/nobody").status_code == 404
 
 
-def test_yahoo_rate_limits_are_recognised(monkeypatch):
-    from web.yahoo import YahooSource
-    monkeypatch.setattr(core, "_BACKOFF", {"until": 0.0, "strikes": 0, "last": 0.0})
-    yahoo = YahooSource()
-    assert yahoo.backoff_seconds() == 0
-    assert yahoo.is_rate_limit(ConnectionError("network is down")) is False
-    assert yahoo.is_rate_limit(RuntimeError("Too Many Requests. Rate limited. Try after a while.")) is True
-    assert 170 <= yahoo.backoff_seconds() <= 260     # about three minutes, stretched by up to 40 %
+def test_search_engines_are_shown_the_pages(client):
+    robots, sitemap = client.get("/robots.txt").text, client.get("/sitemap.xml").text
+    assert "Disallow: /api/" in robots and "Sitemap: http://testserver/sitemap.xml" in robots
+    addresses = re.findall("<loc>http://testserver(.*?)</loc>", sitemap)
+    assert {"/", "/bonds", "/compare", "/markets/AAPL"} <= set(addresses)
+    assert all(client.get(a).status_code == 200 for a in addresses)
 
 
+def test_every_answer_says_whether_the_market_is_open(client):
+    for path in ("/api/health", "/api/snapshot", "/api/quotes?symbols=AAPL", "/api/history/AAPL", "/api/stock/AAPL"):
+        market = client.get(path).json()["market"]
+        assert market["text"].startswith("U.S. markets") and isinstance(market["open"], bool), path
+
+
+def test_gdp_and_pce_dates_are_read_from_the_bureaus_list(monkeypatch):
+    listed = {"Gross Domestic Product": {"release_dates": ["2027-01-28T13:30:00+00:00", "2027-04-29T12:30:00+00:00"]},
+              "Personal Income and Outlays": {"release_dates": ["2026-01-22T15:00:00+00:00"]}, "file_last_updated": "x"}
+    monkeypatch.setattr(core, "http_get", lambda url, timeout=15: json.dumps(listed).encode())
+    found = [(e["title"].split()[0], e["date"].strftime("%Y-%m-%d"), e["time"]) for e in core.fetch_bea()]
+    assert found == [("GDP", "2027-01-28", "8:30 AM ET"), ("GDP", "2027-04-29", "8:30 AM ET"), ("PCE", "2026-01-22", "10:00 AM ET")]
+
+
+# --- the exchange's calendar ------------------------------------------------------------------------------
+NYSE = {        # as published at nyse.com/trade/hours-calendars
+    2026: ("0101 0119 0216 0403 0525 0619 0703 0907 1126 1225", "1127 1224"),
+    2027: ("0101 0118 0215 0326 0531 0618 0705 0906 1125 1224", "1126"),
+    2028: ("0117 0221 0414 0529 0619 0704 0904 1123 1225", "0703 1124"),
+}
+
+
+@pytest.mark.parametrize("year", NYSE)
+def test_market_holidays_match_the_exchanges_own_list(year):
+    closed, early = core.market_calendar(year)
+    assert " ".join(sorted(d.strftime("%m%d") for d in closed)) == NYSE[year][0]
+    assert " ".join(sorted(d.strftime("%m%d") for d in early)) == NYSE[year][1]
+
+
+@pytest.mark.parametrize("now, is_open, words", [
+    ("2026-12-23 12:00", True, "closes in 4h 00m"),
+    ("2026-12-24 10:00", True, "closes early today, in 3h 00m"),
+    ("2026-12-24 13:00", False, "opens Monday"),
+    ("2026-12-25 11:00", False, "closed for Christmas · opens Monday"),
+    ("2026-12-28 09:00", False, "opens today"),
+    ("2027-12-31 17:00", False, "opens Monday"),
+])
+def test_market_status_knows_the_holidays(monkeypatch, now, is_open, words):
+    at = datetime.strptime(now, "%Y-%m-%d %H:%M").replace(tzinfo=core.EASTERN)
+    monkeypatch.setattr(core, "now_eastern", lambda: at)
+    answer = core.market_status()
+    assert answer[0] is is_open and words in answer[1]
+
+
+# --- the shared download cache of the Windows app ------------------------------------------------------
 def test_trim_cache_drops_the_oldest(monkeypatch):
     monkeypatch.setattr(core, "_CACHE", {("quote", f"S{i}"): (float(i), {}) for i in range(10)})
     assert core.trim_cache(4) == 6
