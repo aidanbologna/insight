@@ -1,6 +1,12 @@
 # Insight by Milton on the web: plan
 
-*Written November 10, 2026. Status: plan agreed in outline, nothing built yet.*
+*Written November 10, 2026. Built and online on December 23, 2026, at <https://insight-by-milton.onrender.com>.
+How it works now is in [web/README.md](../web/README.md); this page keeps the reasons behind it.*
+
+**What changed from the plan.** All phases were built together. yfinance was dropped on the server: Yahoo refused its
+way of asking from the host's shared address after one batch of prices, so `web/yahoo.py` asks for public pages and
+combined price lists instead, in far fewer requests. Price alerts, chart pictures and CSV import, planned for later,
+are in.
 
 ## Goal
 
@@ -174,12 +180,12 @@ older prices. The shared data module and the pages built for the live server wou
 | | Decision | Status |
 |---|---|---|
 | 1 | Shape | **Live server** (chosen November 10) |
-| 2 | Host | Open. Suggested: Render, free plan first |
-| 3 | Data source | Open until phase 0 has been measured on the real host |
-| 4 | Where the code lives | Open. Suggested: a `web/` folder in this repository, so it shares the data module |
-| 5 | Address | Open. The host's own address first, `insight.themiltonreview.net` later |
-| 6 | Student data | Suggested: browser only, no accounts |
-| 7 | First release | Suggested: Home and Markets |
+| 2 | Host | Render, free plan |
+| 3 | Data source | Yahoo Finance, without yfinance. Its terms are still an open question (see Risks) |
+| 4 | Where the code lives | The `web/` folder, `web-version` branch |
+| 5 | Address | The host's own. `insight.themiltonreview.net` is still open |
+| 6 | Student data | Browser only, no accounts |
+| 7 | First release | All seven pages |
 
 ## Sources
 
