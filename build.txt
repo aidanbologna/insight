@@ -1,0 +1,41 @@
+Building Insight by Milton 12.1
+  work folder: C:\Users\RUNNER~1\AppData\Local\Temp\insight-by-milton-build
+  output:      D:\a\insight\insight\release
+
+> python.exe -m PyInstaller --noconfirm --clean --log-level WARN --windowed --name insightByMilton --icon icon.ico --version-file app_version.txt --add-data assets;assets --add-data icon.ico;. --exclude-module scipy --exclude-module gevent --exclude-module greenlet --exclude-module eventlet --exclude-module zope --distpath dist --workpath build-app --specpath insight-by-milton-build insightByMilton.py
+126 INFO: PyInstaller: 6.22.3, contrib hooks: 2026.11
+126 INFO: Python: 3.13.17
+142 INFO: Platform: Windows-2025Server-10.0.26100-SP0
+142 INFO: Python environment: C:\hostedtoolcache\windows\Python\3.13.17\x64
+144 INFO: wrote C:\Users\RUNNER~1\AppData\Local\Temp\insight-by-milton-build\insightByMilton.spec
+
+App folder: 131.7 MB
+     21.2 MB  numpy.libs
+     14.6 MB  matplotlib
+     13.5 MB  PIL
+     13.4 MB  pandas
+      7.1 MB  lxml
+      6.4 MB  numpy
+      6.1 MB  python313.dll
+      6.0 MB  libcrypto-3.dll
+      4.1 MB  curl_cffi.libs
+      3.2 MB  _tcl_data
+      1.8 MB  tcl86t.dll
+      1.6 MB  tk86t.dll
+      1.6 MB  sqlite3.dll
+      1.4 MB  base_library.zip
+Portable zip: 63.0 MB
+Installer payload: 50.8 MB
+
+> python.exe -m PyInstaller --noconfirm --clean --log-level WARN --onefile --windowed --name InsightByMilton-Setup --icon icon.ico --version-file setup_version.txt --splash splash.png --add-data payload.zip;. --add-data setup.json;. --add-data icon.ico;. --add-data logo-46.png;. --add-data logo-58.png;. --add-data logo-69.png;. --add-data logo-92.png;. --add-data logo-115.png;. --distpath dist --workpath build-setup --specpath insight-by-milton-build setup_app.py
+71 INFO: PyInstaller: 6.22.3, contrib hooks: 2026.11
+71 INFO: Python: 3.13.17
+87 INFO: Platform: Windows-2025Server-10.0.26100-SP0
+87 INFO: Python environment: C:\hostedtoolcache\windows\Python\3.13.17\x64
+87 INFO: wrote C:\Users\RUNNER~1\AppData\Local\Temp\insight-by-milton-build\InsightByMilton-Setup.spec
+
+Done. Insight by Milton 12.1
+    62.1 MB  D:\a\insight\insight\release\InsightByMilton-Setup.exe
+             sha256 664c3693a62932a108e27ddcce682481c564c166a2493a2a35ded7a130113c50
+    63.0 MB  D:\a\insight\insight\release\insightByMilton-v12.1-windows.zip
+             sha256 277c604d40737160dfc5bb99cc89c588e1744a6e1d60537c0e4c16133a174324

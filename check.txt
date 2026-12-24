@@ -1,0 +1,66 @@
+Prices, straight from the code (the change should be the one Yahoo's own pages show):
+  ^GSPC        7,378.44      +60.37  +0.82%   S&P 500
+  BTC-USD     47,069.72      -96.10  -0.20%   Bitcoin USD
+  AAPL           342.43       +0.89  +0.26%   Apple Inc.
+  ^IXIC       25,028.96     +282.98  +1.14%   NASDAQ Composite
+  ^DJI        50,106.46     +325.23  +0.65%   Dow Jones Industrial Average
+  KO              93.59       +0.31  +0.33%   The Coca-Cola Company
+
+Installing
+  ok   setup finished in 6 s with exit code 0
+  ok   the program is there
+  ok   it is version 12.1
+  ok   shortcut on the Desktop
+  ok   shortcut on the Start Menu
+
+On a screen of 1024x768
+  ok   Home: window after 2 s
+  ok   Home: titled “Insight by Milton — Home”
+  ok   Home: closed cleanly
+  ok   Markets: window after 2 s
+  ok   Markets: titled “Insight by Milton — Markets”
+  ok   Markets: closed cleanly
+  ok   News: window after 2 s
+  ok   News: titled “Insight by Milton — News”
+  ok   News: closed cleanly
+  ok   Portfolio: window after 2 s
+  ok   Portfolio: titled “Insight by Milton — Portfolio”
+  ok   Portfolio: closed cleanly
+
+Making the screen bigger
+  sizes on offer: 640x480, 800x600, 1024x768, 1152x864, 1280x720, 1280x800, 1280x1024, 1366x768, 1440x900, 1600x900, 1600x1200, 1680x1050, 1920x1080
+  asked for 1680x1050: done
+  now it is 1680x1050
+
+Opening every page
+  ok   Home: window after 2 s
+  ok   Home: titled “Insight by Milton — Home”
+  ok   Home: closed cleanly
+  ok   Markets: window after 2 s
+  ok   Markets: titled “Insight by Milton — Markets”
+  ok   Markets: closed cleanly
+  ok   News: window after 2 s
+  ok   News: titled “Insight by Milton — News”
+  ok   News: closed cleanly
+  ok   Watchlist: window after 1 s
+  ok   Watchlist: titled “Insight by Milton — Watchlist”
+  ok   Watchlist: closed cleanly
+  ok   Portfolio: window after 2 s
+  ok   Portfolio: titled “Insight by Milton — Portfolio”
+  ok   Portfolio: closed cleanly
+  ok   Calendar: window after 2 s
+  ok   Calendar: titled “Insight by Milton — Calendar”
+  ok   Calendar: closed cleanly
+  ok   Bond Market: window after 1 s
+  ok   Bond Market: titled “Insight by Milton — Bond Market”
+  ok   Bond Market: closed cleanly
+  ok   Markets: window after 2 s
+  ok   Markets: titled “Insight by Milton — Markets”
+  ok   Markets: closed cleanly
+
+Removing it
+  ok   the program folder is gone
+  ok   the shortcuts are gone
+  ok   the portfolio was kept
+
+Everything works. Pictures: pictures
