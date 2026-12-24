@@ -28,7 +28,7 @@
 </p>
 
 <p align="center">
-  <sub>Windows 10 or 11 &nbsp;·&nbsp; 63 MB &nbsp;·&nbsp; no Python and no administrator password needed &nbsp;·&nbsp; <a href="#install-on-windows">how to install</a>
+  <sub>Windows 10 or 11 &nbsp;·&nbsp; 62 MB &nbsp;·&nbsp; no Python and no administrator password needed &nbsp;·&nbsp; <a href="#install-on-windows">how to install</a>
   <br>The browser version runs on a free server that sleeps when nobody is using it, so the first page can take up to a minute.</sub>
 </p>
 
