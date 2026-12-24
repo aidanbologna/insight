@@ -2,16 +2,18 @@
 
     python installers/windows/build_installer.py        (or double-click build.bat)
 
-Puts two files in the release/ folder at the top of the project:
+Puts three files in the release/ folder at the top of the project:
 
     InsightByMilton-Setup.exe          the one-file installer people download and double-click
     insightByMilton-vNN-windows.zip    a portable copy: extract anywhere, run insightByMilton.exe
+    SHA256SUMS.txt                     their fingerprints, to check that a download is the real one
 
 Needs:  pip install -r requirements.txt pyinstaller
 
 The building happens in a temporary folder outside the project, because OneDrive and antivirus
-programs like to lock freshly built files. Upload both files to a GitHub release; the README's
-download button points at releases/latest/download/InsightByMilton-Setup.exe.
+programs like to lock freshly built files. GitHub builds, tests and publishes them by itself: see
+.github/workflows/windows-app.yml. The README's download button points at
+releases/latest/download/InsightByMilton-Setup.exe.
 """
 
 import argparse
@@ -44,6 +46,11 @@ LOGO_HEIGHTS = (46, 58, 69, 92, 115)
 def app_version():
     with open(os.path.join(ROOT, "insightByMilton.py"), encoding="utf-8") as f:
         return re.search(r'^VERSION = "([^"]+)"', f.read(), re.M).group(1)
+
+
+def short_version():
+    """"12.0" is written v12, "12.1" stays v12.1."""
+    return re.sub(r"\.0$", "", app_version())
 
 
 def run(*command):
@@ -133,6 +140,14 @@ def megabytes(path):
     return f"{size / 1e6:.1f} MB"
 
 
+def biggest(folder, count=14):
+    """The heaviest parts of the app, to see what is worth leaving out."""
+    sizes = [(os.path.getsize(p) if os.path.isfile(p) else sum(
+        os.path.getsize(os.path.join(base, name)) for base, _, files in os.walk(p) for name in files), os.path.basename(p))
+        for p in (os.path.join(folder, name) for name in os.listdir(folder))]
+    return "\n".join(f"  {size / 1e6:7.1f} MB  {name}" for size, name in sorted(sizes, reverse=True)[:count])
+
+
 def sha256(path):
     digest = hashlib.sha256()
     with open(path, "rb") as f:
@@ -175,10 +190,10 @@ def main():
     leftovers = [name for name in os.listdir(os.path.join(app, "_internal")) if name.split(".")[0] in EXCLUDE]
     if leftovers:
         sys.exit(f"These were meant to be left out but got bundled: {leftovers}")
-    print(f"\nApp folder: {megabytes(app)}")
+    print(f"\nApp folder: {megabytes(app)}\n{biggest(os.path.join(app, '_internal'))}")
 
     # 2. portable zip (plain "deflate" so Windows' own Extract All can open it)
-    portable = zip_folder(app, os.path.join(out, f"insightByMilton-v{version.split('.')[0]}-windows.zip"),
+    portable = zip_folder(app, os.path.join(out, f"insightByMilton-v{short_version()}-windows.zip"),
                           zipfile.ZIP_DEFLATED, 9)
     print(f"Portable zip: {megabytes(portable)}")
 
@@ -206,8 +221,10 @@ def main():
     shutil.copy(os.path.join(work, "dist", "InsightByMilton-Setup.exe"), setup)
 
     print(f"\nDone. {APP_NAME} {version}")
-    for path in (setup, portable):
-        print(f"  {megabytes(path):>9}  {path}\n             sha256 {sha256(path)}")
+    with open(os.path.join(out, "SHA256SUMS.txt"), "w", encoding="utf-8", newline="\n") as sums:
+        for path in (setup, portable):
+            print(f"  {megabytes(path):>9}  {path}\n             sha256 {sha256(path)}")
+            sums.write(f"{sha256(path)}  {os.path.basename(path)}\n")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,95 @@
+<script id="mr-insight-js">(function () {
+var D = document, R = D.documentElement, P = D.getElementById("mr-in"), W = window, t = 0;
+if (!P) return;
+if (W.__mrIn || !/^\/insight\/?$/.test(location.pathname)) { P.remove(); return; }
+W.__mrIn = true;
+var APP = "https://insight-by-milton.onrender.com/", M = "https://static.wixstatic.com/media/6845a4_", IDS = {"bonds":"f4a5d316d4284e4cb55e13cb7bb43e36","bonds-dark":"6b1415919b1b406aa34be530387d6267","calendar":"36a907d89eb5442e828e57e190dc5e70","calendar-dark":"801fc410976a40ae8bea9b727c92cb94","fundamentals":"e5de7d8a71da431590918ab6c0cdf263","fundamentals-dark":"d11f66a2b98b44dbbd4f93ec62587c9f","hero-forest":"144c0d60e71f4a4eb11aacfc10322011","hero-forest-dark":"d1e6dcb99fd74f3e91b0a93aafa20f32","hero-gold":"d0ab397fbfdc442b90c44065a4fe7006","hero-gold-dark":"5a43710f00314707ab672b5d6b97ebf7","hero-graphite":"a8db72e468fa476b996ddcf1ac7c6f30","hero-graphite-dark":"5e1f17f0d7324110ad18be7f67f92478","hero-high-contrast":"6ebbe35626b5421dad7aa017b1656a54","hero-high-contrast-dark":"2281b37a6cb24b89b592e74f4ec914bb","hero-milton":"53fefdff405841c49a0ddafb4c334390","hero-milton-dark":"7f932e1575b0407d87218656f3079366","hero-ocean":"b6e6dcea98fc47298a1019b12b8f01e2","hero-ocean-dark":"20b249796c9e4f039780aa13469c5599","hero-plum":"d7d1f2880c184d6f874d92ec5bc02afe","hero-plum-dark":"40421dabba9d447db2aea19fcc036bfd","hero-rose":"46fe6873c94644909011c45a961f1517","hero-rose-dark":"43e3ccb7c9354d6996aa9c0f00bd414a","home":"b44636085d4a4a46b42cf63400243429","home-dark":"1c6ddd8f25494eba813dd25d6aee8d8e","markets":"1bb06b6d87254ab49ca0bb04c5f39957","markets-dark":"af30fc46c2e54c8e960460798a5ac6f4","news":"6d28ef16d3c24f55bc10ead1d8bd1221","news-dark":"e9c7b47e884b426da1510b28ccd74f81","phone-forest":"aa179bd46ea2445aab1708a149595de7","phone-forest-dark":"db73953121564b3b9476d7f0880d1de0","phone-gold":"476d9f13af30480c8aceb32b442d0922","phone-gold-dark":"b91edcbcb75f4ede940e2e20a868ed31","phone-graphite":"970ffada0b90427fb44b90048ebbc8d3","phone-graphite-dark":"337bf0be0a7044a2bf68e687dbf11174","phone-high-contrast":"1012da1bbfcc4fd2ae86b50bb4ec26f1","phone-high-contrast-dark":"aacb8b510d434eca89d4bea98453403f","phone-milton":"e4a9545ee15543d68f1403b5d19b349e","phone-milton-dark":"2053e56c7d314e9e82e9132e60fbf82b","phone-ocean":"62d3441418584bda8e4881f087f3692f","phone-ocean-dark":"a86f4a6d33e244cba091e00e7665e4bb","phone-plum":"2970fe6c09f147f0aa8b0b5dcb55c4e6","phone-plum-dark":"ebacc0471aef47f0ae143ff4d7a4e696","phone-rose":"0891a8d89e8e4466b32f40124d635533","phone-rose-dark":"693298a51c9c45a199eb89385dbe4bb3","portfolio":"47868ce84e564e70b0f66337aaa0dbd4","portfolio-dark":"908e539ba51f4108a890008b8880f60d","small-bonds":"78a88ca87cec47eaa0d71716e43e1c04","small-bonds-dark":"a3c630d69bae481a86b573653d732e96","small-calendar":"5ac152f822ce489e93109a7127374cea","small-calendar-dark":"ef5b0c5796604893bfd62c32799bbd41","small-fundamentals":"692937b1aa39410dafe03cb5614e218b","small-fundamentals-dark":"15c3fb5aeb2d41648415a49fa74806e6","small-home":"404308fe9e9c4c6fbd5153f642891aa4","small-home-dark":"96b91d0011d842509147bd9557f79be4","small-markets":"85e3426af9514d9297686a3b3953271f","small-markets-dark":"cbadb676cd634afa969bb5d2951a4a4e","small-news":"304d162a920a499c98b3abeba14b718b","small-news-dark":"676d8f8f5c2d4c18bc81252d846019a1","small-portfolio":"b534342f9e6b4c59bb13ccc166aef8c3","small-portfolio-dark":"6a2e466bc235427c95c0209552e1bfc3","small-watchlist":"06014345446b4afaaa35ab9f84c31b7a","small-watchlist-dark":"df7c56557ecc4065a4d9150035c8e04a","watchlist":"458b6511606f44f3887a9442cd301854","watchlist-dark":"ba066c5015704ed1a48765e57c0731b4","windows":"2cbd73ac77ea42f2a931df01623725c6","windows-dark":"718f906846a2487a983e86284b157187"};
+var SMALL = W.matchMedia("(max-width:760px)");
+function all(q, f) { Array.prototype.forEach.call(P.querySelectorAll(q), f); }
+function dark() { return R.classList.contains("mr-dark"); }
+function place() {
+var host = D.querySelector("main section");
+if (!host || P.parentNode === host) return;
+R.setAttribute("data-mr-in", "");
+host.appendChild(P);
+}
+function address(name) {
+name += dark() ? "-dark" : "";
+return W.__inPics ? W.__inPics + name + ".webp" : M + IDS[name] + "~mv2.webp";
+}
+function pictures() {
+all("img[data-k]", function (i) {
+var small = SMALL.matches && i.dataset.s, u = address(small || i.dataset.k);
+if (i.getAttribute("src") === u) return;
+if (small) { i.removeAttribute("width"); i.removeAttribute("height"); }
+if (!i.complete || !i.getAttribute("src")) { i.src = u; return; }
+var next = new Image();
+next.onload = next.onerror = function () { i.src = u; };
+next.src = u;
+});
+}
+var looks = P.querySelector(".in-looks"), hero = P.querySelector(".in-pic img");
+"Milton D47A5D,Ocean 2E6F9E,Forest 3C7A57,Plum 7B4B94,Rose C2476D,Gold C08A2B,Graphite 5F7183,High contrast 0B4FC4".split(",").forEach(function (s, n) {
+var b = D.createElement("button"), name = s.slice(0, -7), key = name.toLowerCase().replace(" ", "-");
+b.type = "button";
+b.title = name;
+b.setAttribute("aria-label", name);
+b.setAttribute("aria-pressed", !n);
+b.style.setProperty("--c", "#" + s.slice(-6));
+b.onclick = function () {
+all(".in-looks button", function (o) { o.setAttribute("aria-pressed", o === b); });
+hero.dataset.k = "hero-" + key;
+hero.dataset.s = "phone-" + key;
+pictures();
+};
+looks.appendChild(b);
+});
+all(".in-tabs button", function (b) {
+var box = b.parentNode.parentNode;
+b.type = "button";
+b.setAttribute("aria-expanded", box.classList.contains("on"));
+b.onclick = function () {
+all(".in-tabs>div", function (o) {
+o.classList.toggle("on", o === box);
+o.querySelector("button").setAttribute("aria-expanded", o === box);
+});
+};
+});
+P.querySelector("[data-win]").onclick = function (e) {
+var to = P.querySelector("#windows");
+if (!/Windows/.test(navigator.userAgent)) e.preventDefault();
+to.scrollIntoView({ behavior: W.matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" });
+to.focus({ preventScroll: true });
+};
+var live = P.querySelector(".in-live"), list = live.querySelector("ul"), say = live.querySelector("p"), rows = [];
+function add(tag, to, text) { var e = D.createElement(tag); e.textContent = text; to.appendChild(e); return e; }
+"S&P 500,Dow Jones,Nasdaq,Russell 2000,10-Yr Treasury,Gold,Crude Oil,Bitcoin".split(",").forEach(function (n) {
+var li = add("li", list, "");
+add("span", li, n);
+rows.push([add("b", li, "..."), add("i", li, "...")]);
+});
+live.hidden = false;
+function num(v, d) { return Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }); }
+function prices() {
+var slow = setTimeout(function () { say.textContent = "Waking the app up. The first prices can take a minute."; }, 3000);
+fetch(APP + "api/snapshot").then(function (r) { if (!r.ok) throw r; return r.json(); }).then(function (d) {
+d.cards.forEach(function (c, n) {
+var y = c.kind === "yield", up = c.change > 0, sign = up ? "+" : c.change < 0 ? "-" : "";
+if (!rows[n]) return;
+rows[n][0].textContent = (c.kind === "usd" ? "$" : "") + num(c.last, 2) + (y ? "%" : "");
+rows[n][1].textContent = sign + (y ? num(c.change * 100, 1) + " bp" : num(c.pct, 2) + "%");
+rows[n][1].className = c.change ? up ? "up" : "down" : "";
+});
+say.textContent = d.market.text + ". Prices from Yahoo Finance can be late.";
+}).catch(function () {
+say.textContent = "The prices couldn't be loaded just now. You can see them in the app.";
+}).then(function () { clearTimeout(slow); });
+}
+place();
+pictures();
+prices();
+if (SMALL.addEventListener) SMALL.addEventListener("change", pictures);
+new MutationObserver(pictures).observe(R, { attributes: true, attributeFilter: ["class"] });
+new MutationObserver(function () { clearTimeout(t); t = setTimeout(place, 50); }).observe(D.body, { childList: true, subtree: true });
+if (location.hash === "#windows") setTimeout(function () { P.querySelector("#windows").scrollIntoView(); }, 600);
+})();</script>

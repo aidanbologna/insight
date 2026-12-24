@@ -1,0 +1,9 @@
+# What the web server needs. Much shorter than the Windows app's list: no Tkinter, matplotlib, pandas or
+# yfinance, so the server starts in a few seconds and fits easily in a free host's memory.
+#   pip install -r web/requirements.txt
+#
+# These are the versions the server was tested with (December 2026), so the host installs the same ones.
+fastapi==0.162.4
+uvicorn==0.54.0
+curl_cffi==0.17.1     # how the server talks to Yahoo; the same library yfinance uses
+tzdata

@@ -6,25 +6,30 @@
 </p>
 
 <p align="center">
-  A desktop markets companion for <a href="https://www.themiltonreview.net"><strong>The Milton Review</strong></a>
-  &nbsp;·&nbsp; Built with Python &amp; Tkinter
+  A free stock market app in plain English, from <a href="https://www.themiltonreview.net"><strong>The Milton Review</strong></a>
+  <br>Use it in your browser or install it on Windows. No account and no ads.
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/python-3.10%2B-3572A5?logo=python&logoColor=white" alt="Python"/>
-  <img src="https://img.shields.io/badge/platform-Windows-0078d4?logo=windows&logoColor=white" alt="Windows"/>
-  <img src="https://img.shields.io/badge/version-v12-D47A5D" alt="v12"/>
+  <img src="https://img.shields.io/badge/runs%20in-any%20browser%20%C2%B7%20Windows-0078d4" alt="Runs in any browser and on Windows"/>
+  <img src="https://img.shields.io/badge/version-v12.1-D47A5D" alt="v12.1"/>
   <img src="https://img.shields.io/badge/data-Yahoo%20Finance-6001D2" alt="Yahoo Finance"/>
 </p>
 
 <p align="center">
+  <a href="https://insight-by-milton.onrender.com">
+    <img src="https://img.shields.io/badge/Open%20in%20your%20browser-nothing%20to%20install-1C1C1C?style=for-the-badge" alt="Open Insight by Milton in your browser" height="46">
+  </a>
+  &nbsp;
   <a href="https://github.com/aidanbologna/insight/releases/latest/download/InsightByMilton-Setup.exe">
     <img src="https://img.shields.io/badge/Download%20for%20Windows-InsightByMilton--Setup.exe-D47A5D?style=for-the-badge" alt="Download Insight by Milton for Windows" height="46">
   </a>
 </p>
 
 <p align="center">
-  <sub>Windows 10 or 11 &nbsp;·&nbsp; 63 MB &nbsp;·&nbsp; no Python and no administrator password needed &nbsp;·&nbsp; <a href="#install-on-windows">how to install</a></sub>
+  <sub>Windows 10 or 11 &nbsp;·&nbsp; 62 MB &nbsp;·&nbsp; no Python and no administrator password needed &nbsp;·&nbsp; <a href="#install-on-windows">how to install</a>
+  <br>The browser version runs on a free server that sleeps when nobody is using it, so the first page can take up to a minute.</sub>
 </p>
 
 <br>
@@ -59,9 +64,9 @@ No Python, no zip to extract and no administrator password.
 
 ## About
 
-Insight by Milton is a desktop app built by **Aidan Bologna** as a companion to [The Milton Review](https://www.themiltonreview.net) — an independent finance publication focused on clear, accessible market commentary.
+Insight by Milton is a free market app built by **Aidan Bologna** as a companion to [The Milton Review](https://www.themiltonreview.net), an economics publication that explains one topic at a time in plain English.
 
-The idea started simply: give Milton Review readers a native Windows app that shows the same data the articles talk about, styled to match the site. It grew from a 189-line prototype in June 2026 into a full seven-page application across twelve versions — adding fundamentals analysis, earnings summaries, 24 curated news outlets with political bias ratings, a portfolio tracker, price alerts, an economic calendar, and more.
+The idea started simply: give Milton Review readers a native Windows app that shows the same data the articles talk about, styled to match the site. It grew from a 189-line prototype in June 2026 into a full seven-page application across twelve versions, adding fundamentals analysis, earnings summaries, 24 curated news outlets with political bias ratings, a portfolio tracker, price alerts, an economic calendar, and more. In December 2026 the same seven pages came to the browser, for phones, Macs and school computers.
 
 Everything is built with Python's standard library and a small set of open-source packages. No subscription, no account, no telemetry. (Once a day it asks GitHub whether a newer version exists; that can be switched off in Settings.) Market data comes from Yahoo Finance; news comes straight from each publisher's RSS feed; economic calendar data is pulled from official U.S. government sources.
 
@@ -71,9 +76,9 @@ Everything is built with Python's standard library and a small set of open-sourc
 | **Publication** | [The Milton Review](https://www.themiltonreview.net) |
 | **Contact** | [aidanbologna@themiltonreview.net](mailto:aidanbologna@themiltonreview.net) |
 | **Built with** | Python 3.10+ · Tkinter · yfinance · matplotlib · Pillow |
-| **Platform** | Windows 10/11 |
+| **Runs on** | [Any browser](https://insight-by-milton.onrender.com) · Windows 10/11 |
 | **Started** | June 2026 |
-| **Current version** | v12 (November 2026) |
+| **Current version** | v12.1 (December 2026) |
 
 ---
 
@@ -141,6 +146,13 @@ pip install -r requirements.txt
 python insightByMilton.py
 ```
 
+The browser version lives in [`web/`](web/README.md) and shares its rules with the app through `insight_core.py`:
+
+```bash
+pip install -r web/requirements.txt
+python -m web
+```
+
 ### Build the Windows downloads
 
 Double-click **`build.bat`**, or:
@@ -150,7 +162,7 @@ pip install pyinstaller
 python installers\windows\build_installer.py
 ```
 
-Output in `release\`: **`InsightByMilton-Setup.exe`** (the installer) and **`insightByMilton-v12-windows.zip`** (portable copy). Attach both to a GitHub release and the download button above picks up the new installer automatically. See [`installers/`](installers/) for details, Linux and macOS.
+Output in `release\`: **`InsightByMilton-Setup.exe`** (the installer), **`insightByMilton-v12.1-windows.zip`** (portable copy) and **`SHA256SUMS.txt`** (their fingerprints). GitHub builds them after every change, installs them on a clean Windows, opens all seven pages and uninstalls them again, so a broken download is caught before anyone gets it. See [`installers/`](installers/) for details, publishing, Linux and macOS.
 
 ---
 
@@ -174,6 +186,7 @@ Browse the full history on the [Releases](../../releases) page or the [Commits](
 
 | | Version | Highlights |
 |---|---|---|
+| v12.1 | Right Prices & a Browser Version | The day's change matches Yahoo's own figure · market holidays and early closings · GDP and PCE dates · far fewer requests to Yahoo · the same seven pages in your browser |
 | v12 | Classroom Ready | First-launch welcome screen · gentler price refresh for shared Wi-Fi · Settings · update notices |
 | v11 | Windows Installer & Custom Colors | One-file installer with shortcuts and uninstall · eight color themes · your own colors · color-blind friendly gains and losses · download 44% smaller (113 MB → 63 MB) |
 | v10 | Paywall Labels & Better Stock News | FREE / LIMITED / PAYWALL tags · improved stock headline matching · earnings box |
