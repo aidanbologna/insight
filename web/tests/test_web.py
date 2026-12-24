@@ -13,6 +13,7 @@ import subprocess
 import sys
 import threading
 import time
+import types
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -579,6 +580,15 @@ def test_gdp_and_pce_dates_are_read_from_the_bureaus_list(monkeypatch):
     assert found == [("GDP", "2027-01-28", "8:30 AM ET"), ("GDP", "2027-04-29", "8:30 AM ET"), ("PCE", "2026-01-22", "10:00 AM ET")]
 
 
+def test_only_the_publications_site_may_read_the_prices(client):
+    site = {"origin": "https://www.themiltonreview.net"}
+    for path in ("/api/snapshot", "/api/health"):
+        assert client.get(path, headers=site).headers["access-control-allow-origin"] == site["origin"]
+        assert "access-control-allow-origin" not in client.get(path, headers={"origin": "https://example.com"}).headers
+        assert "Origin" in client.get(path).headers["vary"]
+    assert "access-control-allow-origin" not in client.get("/api/quotes?symbols=AAPL", headers=site).headers
+
+
 # --- the exchange's calendar ------------------------------------------------------------------------------
 NYSE = {        # as published at nyse.com/trade/hours-calendars
     2026: ("0101 0119 0216 0403 0525 0619 0703 0907 1126 1225", "1127 1224"),
@@ -607,6 +617,56 @@ def test_market_status_knows_the_holidays(monkeypatch, now, is_open, words):
     monkeypatch.setattr(core, "now_eastern", lambda: at)
     answer = core.market_status()
     assert answer[0] is is_open and words in answer[1]
+
+
+# --- prices in the Windows app ------------------------------------------------------------------------------
+class PretendCurl:
+    """Stands in for curl_cffi: answers the combined price list, or refuses."""
+    def __init__(self, status=200):
+        self.status, self.asked = status, []
+
+    def get(self, url, params, **_):
+        names = params["symbols"].split(",")
+        self.asked.append(names)
+        body = {"spark": {"result": [{"symbol": n, "response": [{"timestamp": [1, 2], "meta": {
+            "regularMarketPrice": 102.0, "regularMarketChangePercent": 2.0, "regularMarketVolume": 5}, "indicators": {
+            "quote": [{"close": [90.0, 102.0]}]}}]} for n in names if n != "NOPE"]}}
+        return types.SimpleNamespace(status_code=self.status, json=lambda: body)
+
+
+@pytest.fixture
+def app_prices(monkeypatch):
+    def prepare(status=200):
+        curl = PretendCurl(status)
+        monkeypatch.setitem(sys.modules, "curl_cffi", types.SimpleNamespace(requests=curl))
+        monkeypatch.setattr(core, "_CACHE", {})
+        monkeypatch.setattr(core, "_BACKOFF", {"until": 0.0, "strikes": 0, "last": 0.0})
+        curl.fallback = []
+        monkeypatch.setattr(core, "_downloaded_quotes", lambda symbols: curl.fallback.append(symbols) or {})
+        return curl
+    return prepare
+
+
+def test_the_app_asks_for_prices_twenty_at_a_time(app_prices):
+    curl = app_prices()
+    names = [f"S{i}" for i in range(33)]
+    prices = core.fetch_quotes(names)
+    assert [len(batch) for batch in curl.asked] == [20, 13] and set(prices) == set(names) and curl.fallback == []
+    assert prices["S1"]["prev"] == pytest.approx(100) and prices["S1"]["pct"] == pytest.approx(2)     # not from 90
+    core.fetch_quotes(names)
+    assert len(curl.asked) == 2                         # the second time they come from memory
+
+
+def test_the_app_falls_back_when_the_combined_list_fails(app_prices):
+    curl = app_prices(500)
+    assert core.fetch_quotes(["AAPL"]) == {} and curl.fallback == [["AAPL"]]
+    curl = app_prices()
+    core.fetch_quotes(["AAPL", "NOPE"])
+    assert curl.fallback == [["NOPE"]]
+    curl = app_prices(429)
+    with pytest.raises(core.YahooBusy):                 # told to slow down: it doesn't ask another way
+        core.fetch_quotes(["AAPL"])
+    assert curl.fallback == [] and core.rate_limited() > 100
 
 
 # --- the shared download cache of the Windows app ------------------------------------------------------

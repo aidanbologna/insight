@@ -120,11 +120,11 @@ def test_more_than_twenty_symbols_are_split():
 
 def test_the_change_is_measured_from_the_official_close():
     # a stock: yesterday's close is in the month's prices
-    quote = YahooSource._quote(facts("AAPL", 342.43, 0.261), [340.0, 341.54, 342.43])
+    quote = core.price_today(facts("AAPL", 342.43, 0.261), [340.0, 341.54, 342.43])
     assert quote["prev"] == 341.54 and quote["change"] == pytest.approx(0.89) and quote["pct"] == pytest.approx(0.2606, abs=1e-3)
     # the Dow: Yahoo's daily list holds a slightly different close, so its own change is used
     dow = facts("^DJI", 50106.46, 0.653, fulldayPrice=50106.46, fulldayChange=325.23)
-    quote = YahooSource._quote(dow, [49574.63, 49799.83, 50106.46])
+    quote = core.price_today(dow, [49574.63, 49799.83, 50106.46])
     assert quote["prev"] == pytest.approx(49781.23) and quote["change"] == pytest.approx(325.23)
     assert quote["spark"] == [49574.63, 49799.83, 50106.46] and quote["high"] == 50107.46
 
