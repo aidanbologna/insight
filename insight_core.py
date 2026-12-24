@@ -21,7 +21,7 @@ import threading
 import time
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from urllib import request
 from urllib.parse import parse_qs, urlencode, urlparse
@@ -510,11 +510,11 @@ NEWS_SOURCES += [
      "about": "Breitbart News is a conservative news and opinion website founded by Andrew Breitbart in "
               "2007. The stories shown here come from its economy section."},
     {"id": "signal", "name": "The Daily Signal", "short": "SGNL", "color": "#9A1B1F", "bias": "Right",
-     "site": "https://www.dailysignal.com", "allsides": ALLSIDES + "daily-signal",
-     "feeds": ["https://www.dailysignal.com/category/economy/feed/"],
+     "site": "https://www.dailysignal.com", "allsides": ALLSIDES + "daily-signal", "finance_only": True,
+     "feeds": ["https://www.dailysignal.com/feed/", "https://www.dailysignal.com/feed/?paged=2"],
      "facts": {"Founded": "2014", "Headquarters": "Washington, D.C.", "Focus": "Conservative policy news"},
      "about": "The Daily Signal is a conservative news site launched in 2014 by The Heritage Foundation, a "
-              "Washington think tank. The stories shown here come from its economy section."},
+              "Washington think tank. Only its economics and business stories are shown here."},
 ]
 # Reading access by outlet: free, limited (a few free articles a month) or paywall (subscription).
 OUTLET_ACCESS = {"cnbc": "free", "wsj": "paywall", "marketwatch": "limited", "bloomberg": "paywall",
@@ -759,19 +759,60 @@ def now_eastern():
     return datetime.now(EASTERN) if EASTERN else datetime.now()
 
 
+def market_calendar(year):
+    """The days the New York Stock Exchange is closed, {date: holiday}, and the days it closes at 1 PM. Worked
+    out from its own rules, so there is no list to renew every year."""
+    def nth(month, weekday, n):                         # the nth Monday (0) of a month; n = -1 is the last one
+        if n < 0:
+            last = date(year, month + 1, 1) - timedelta(days=1)
+            return last - timedelta(days=(last.weekday() - weekday) % 7)
+        first = date(year, month, 1)
+        return first + timedelta(days=(weekday - first.weekday()) % 7 + 7 * (n - 1))
+
+    def observed(month, day):                           # Saturday's holiday is kept on Friday, Sunday's on Monday
+        d = date(year, month, day)
+        return d + timedelta(days={5: -1, 6: 1}.get(d.weekday(), 0))
+
+    a, b, c = year % 19, year // 100, year % 100        # Easter, by the usual church arithmetic
+    h = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
+    k = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7
+    m = (a + 11 * h + 22 * k) // 451
+    easter = date(year, (h + k - 7 * m + 114) // 31, (h + k - 7 * m + 114) % 31 + 1)
+
+    closed = {nth(1, 0, 3): "Martin Luther King Jr. Day", nth(2, 0, 3): "Presidents' Day",
+              easter - timedelta(days=2): "Good Friday", nth(5, 0, -1): "Memorial Day",
+              observed(6, 19): "Juneteenth", observed(7, 4): "Independence Day", nth(9, 0, 1): "Labor Day",
+              nth(11, 3, 4): "Thanksgiving", observed(12, 25): "Christmas"}
+    if date(year, 1, 1).weekday() != 5:                 # on a Saturday it isn't moved into the old year
+        closed[observed(1, 1)] = "New Year's Day"
+    early = {nth(11, 3, 4) + timedelta(days=1), date(year, 7, 3), date(year, 12, 24)}
+    return closed, {d for d in early if d.weekday() < 5 and d not in closed}
+
+
+def market_hours(day):
+    """(opens, closes) of the regular session on a date, or None when the market is shut all day."""
+    closed, early = market_calendar(day.year)
+    if day.weekday() >= 5 or day in closed:
+        return None
+    at = datetime(day.year, day.month, day.day, tzinfo=EASTERN)
+    return at.replace(hour=9, minute=30), at.replace(hour=13 if day in early else 16)
+
+
 def market_status():
-    """(is_open, description) for the NYSE regular session. Holidays aren't tracked."""
+    """(is_open, description) for the NYSE regular session, holidays and 1 PM closings included."""
     now = now_eastern()
-    open_t = now.replace(hour=9, minute=30, second=0, microsecond=0)
-    close_t = now.replace(hour=16, minute=0, second=0, microsecond=0)
-    if now.weekday() < 5 and open_t <= now < close_t:
-        mins = int((close_t - now).total_seconds() // 60)
-        return True, f"U.S. markets open · closes in {mins // 60}h {mins % 60:02d}m"
-    nxt = open_t if (now.weekday() < 5 and now < open_t) else open_t + timedelta(days=1)
-    while nxt.weekday() >= 5:
-        nxt += timedelta(days=1)
-    when = "today" if nxt.date() == now.date() else nxt.strftime("%A")
-    return False, f"U.S. markets closed · opens {when} 9:30 AM ET"
+    today = now.date()
+    hours = market_hours(today)
+    if hours and hours[0] <= now < hours[1]:
+        mins = int((hours[1] - now).total_seconds() // 60)
+        early = "closes early today, in" if hours[1].hour < 16 else "closes in"
+        return True, f"U.S. markets open · {early} {mins // 60}h {mins % 60:02d}m"
+    holiday = market_calendar(today.year)[0].get(today)
+    day = today if hours and now < hours[0] else today + timedelta(days=1)
+    while not market_hours(day):
+        day += timedelta(days=1)
+    when = "today" if day == today else day.strftime("%A")
+    return False, f"U.S. markets closed{' for ' + holiday if holiday else ''} · opens {when} 9:30 AM ET"
 
 
 def fmt_metric(v, fmt, cutoff=False):
@@ -1737,7 +1778,7 @@ def fetch_portfolio_history(symbols):
 
 # --- calendar ------------------------------------------------------------------------
 FED_URL = "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
-BEA_URL = "https://www.bea.gov/news/schedule"
+BEA_URL = "https://apps.bea.gov/API/signup/release_dates.json"      # its schedule page goes blank late in December
 CENSUS_URL = "https://www.census.gov/economic-indicators/calendar-listview.html"
 BLS_URL = "https://www.bls.gov/schedule/news_release/{}.htm"
 BLS_HEADERS = {"User-Agent": "InsightByMilton/7.0 (+https://www.themiltonreview.net)"}   # BLS asks apps to identify themselves
@@ -1798,27 +1839,17 @@ def fetch_bls(series):
 
 
 def fetch_bea():
-    page = http_get(BEA_URL).decode("utf-8", "ignore")
-    events, year, last_month = [], datetime.now().year, 0
-    for row in _table_rows(page):
-        heading = re.match(r"^Year (\d{4})", row)
-        if heading:
-            year, last_month = int(heading.group(1)), 0
-            continue
-        m = re.match(r"^([A-Z][a-z]+ \d{1,2}) (\d{1,2}:\d{2} [AP]M) (?:N ?ews )?(.+)$", row)
-        if not m or not (m.group(3).startswith("GDP (") or m.group(3).startswith("Personal Income and Outlays")):
-            continue
-        date = _parse_day(f"{m.group(1)}, {year}", "%B %d, %Y")
-        if date is None:
-            continue
-        if date.month < last_month:     # schedule rolled into the next year
-            year += 1
-            date = date.replace(year=year)
-        last_month = date.month
-        is_gdp = m.group(3).startswith("GDP")
-        events.append({"type": "economy", "date": date, "time": m.group(2) + " ET",
-                       "title": "GDP (economic growth)" if is_gdp else "PCE inflation & consumer spending",
-                       "detail": m.group(3)})
+    """GDP and PCE dates, from the list the Bureau of Economic Analysis keeps for computers (times in UTC)."""
+    schedule = json.loads(http_get(BEA_URL))
+    events = []
+    for report, title, detail in (
+            ("Gross Domestic Product", "GDP (economic growth)", "How fast the whole economy grew or shrank"),
+            ("Personal Income and Outlays", "PCE inflation & consumer spending",
+             "The measure of inflation the Fed watches most")):
+        for stamp in (schedule.get(report) or {}).get("release_dates", []):
+            when = datetime.fromisoformat(stamp).astimezone(EASTERN or timezone(timedelta(hours=-5)))
+            events.append({"type": "economy", "date": datetime(when.year, when.month, when.day),
+                           "time": clock_time(when) + " ET", "title": title, "detail": detail})
     return events
 
 
