@@ -1,6 +1,6 @@
 """Tries the finished downloads the way a person would, on a Windows nobody has used before.
 
-    python installers/windows/check_build.py [--release FOLDER] [--pictures FOLDER] [--screen 1600x1000]
+    python installers/windows/check_build.py [--release FOLDER] [--pictures FOLDER] [--screen 1680x1050]
 
 It installs release/InsightByMilton-Setup.exe silently, opens the app on each of its seven pages and
 photographs them, closes it, and uninstalls it again. With --screen it first looks at four pages on the
@@ -96,8 +96,9 @@ def photograph(handle, path):
     user32.ShowWindow(handle, 9)
     user32.SetForegroundWindow(handle)
     time.sleep(0.6)
-    box = wintypes.RECT()
-    user32.GetWindowRect(handle, ctypes.byref(box))
+    box = wintypes.RECT()       # the frame as it is seen, without the invisible edge Windows adds for resizing
+    if ctypes.windll.dwmapi.DwmGetWindowAttribute(wintypes.HWND(handle), 9, ctypes.byref(box), ctypes.sizeof(box)):
+        user32.GetWindowRect(handle, ctypes.byref(box))
     ImageGrab.grab(bbox=(max(box.left, 0), max(box.top, 0), box.right, box.bottom)).save(path)
 
 
@@ -169,7 +170,7 @@ def main():
     say("\nOpening every page")
     for number, page in enumerate(PAGES, start=1):
         look_at(page, f"{number}-{page.lower().replace(' ', '-')}")
-    look_at("Home", "1-home-dark", "dark")
+    look_at("Markets", "2-markets-dark", "dark")
 
     say("\nRemoving it")
     subprocess.run([exe, "--uninstall", "--quiet"], env=env, timeout=120)
