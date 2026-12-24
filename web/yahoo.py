@@ -221,37 +221,15 @@ class YahooSource(MarketSource):
         return self._aligned(list(dict.fromkeys([*symbols, "^GSPC"])), "5y", "1d")
 
     def _aligned(self, symbols, period, interval):
-        """Closes of several symbols on one shared list of times. A symbol that didn't trade at a moment
-        keeps its last price; before its first price it has None."""
+        """Closes of several symbols on one shared list of times (see core.align_closes)."""
         found = {}
         for i in range(0, len(symbols), AT_ONCE):
             found.update(self._spark(symbols[i:i + AT_ONCE], range=period, interval=interval))
         if not found:
             return None
-        daily = interval in ("1d", "1wk")
-        columns, times = {}, {}
-        for symbol, (facts, stamps, closes) in found.items():
-            shift = facts.get("gmtoffset") or 0
-            column = {}
-            for stamp, close in zip(stamps, closes):
-                if close is None:
-                    continue
-                key = (stamp + shift) // 86400 if daily else stamp      # days line up by date, not by minute
-                column[key] = close
-                times.setdefault(key, stamp)
-            columns[symbol] = column
-        if "^GSPC" in columns and len(columns) > 1 and daily:           # leave out weekends (crypto trades then)
-            keep = set(columns["^GSPC"])
-            times = {k: t for k, t in times.items() if k in keep}
-        order = sorted(times)
-        series = {}
-        for symbol, column in columns.items():
-            line, last = [], None
-            for key in order:
-                last = column.get(key, last)
-                line.append(number(last))
-            series[symbol] = line
-        return {"t": [times[k] for k in order], "series": series}
+        lines = core.align_closes(found, daily=interval in ("1d", "1wk"))
+        lines["series"] = {symbol: [number(v) for v in line] for symbol, line in lines["series"].items()}
+        return lines
 
     # --- charts -----------------------------------------------------------------------------------------
     def _chart(self, symbol, **params):
