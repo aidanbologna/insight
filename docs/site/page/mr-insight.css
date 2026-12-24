@@ -2,7 +2,7 @@
 #comp-mwm78ro2{display:none!important}
 html[data-mr-in] main section:has(>#mr-in)>:not(#mr-in),html[data-mr-in] main section:has(>#mr-in)~section{display:none!important}
 html[data-mr-in] main section:has(>#mr-in){display:block!important;height:auto!important;min-height:0!important}
-#mr-in{--p:#FDFBF7;--i:#1C1C1C;--s:#595959;--l:#DDD6C9;--h:#F4F1EB;--a:#D47A5D;--a2:#C96C4E;--k:#B5573A;--o:#1C1C1C;--g:#2B7549;--r:#B23A35;--y:#8A5A0B;
+#mr-in{--p:#FDFBF7;--i:#1C1C1C;--s:#595959;--l:#DDD6C9;--h:#F4F1EB;--a:#D47A5D;--a2:#C96C4E;--k:#B5573A;--o:#1C1C1C;--g:#2B7549;--r:#B23A35;--y:#8A5A0B;--t2:clamp(2rem,1.2rem + 2.35vw,5rem);
   padding:0 max(24px,4.69vw) clamp(4rem,8vw,8rem);background:var(--p);color:var(--i);
   font:400 clamp(1.0625rem,.8rem + .5vw,1.75rem)/1.55 "wix-madefor-text-v2",Helvetica,Arial,sans-serif;-webkit-text-size-adjust:100%}
 html.mr-dark #mr-in{--p:#161513;--i:#EEE9E1;--s:#B8B1A6;--l:#3A3631;--h:#201E1B;--a:#E28C6D;--a2:#EC9C80;--k:#E28C6D;--o:#161513;--g:#74C391;--r:#E58A84;--y:#E3BC62}
@@ -10,13 +10,16 @@ html.mr-dark #mr-in{--p:#161513;--i:#EEE9E1;--s:#B8B1A6;--l:#3A3631;--h:#201E1B;
 #mr-in h1,#mr-in h2,#mr-in h3,#mr-in p,#mr-in dl,#mr-in dd,#mr-in ul,#mr-in ol{margin:0}
 #mr-in h1,#mr-in h2,#mr-in h3{font-family:"wix-madefor-display-v2","wix-madefor-text-v2",Helvetica,Arial,sans-serif;font-weight:400;color:inherit;letter-spacing:-.01em;text-wrap:balance}
 #mr-in h1{font-size:clamp(2.75rem,1.1rem + 3.75vw,7rem);line-height:1.04}
-#mr-in h2{font-size:clamp(2rem,1.2rem + 2.35vw,5rem);line-height:1.1}
+/* the site draws a short line under every h2: keep it inside the heading's own box so nothing runs into it */
+#mr-in h2{font-size:var(--t2);line-height:1.1;padding-bottom:.28em}
+#mr-in h2::after{bottom:0}
 #mr-in>section{padding-top:clamp(4rem,7.6vw,9rem)}
 #mr-in img{display:block;width:100%;height:auto}
 #mr-in a:not(.in-b){color:var(--k);text-decoration:underline;text-underline-offset:.18em;text-decoration-thickness:1px}
 #mr-in a:not(.in-b):hover{text-decoration-thickness:2px}
 #mr-in :focus-visible{outline:2px solid var(--i);outline-offset:3px;border-radius:4px}
 #mr-in .in-fine{font-size:.86em;color:var(--s)}
+#mr-in .in-fine+.in-fine{margin-top:.9em;max-width:62em;text-wrap:pretty}
 #mr-in .in-go{display:flex;flex-wrap:wrap;gap:12px}
 #mr-in .in-b{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 26px;border:1px solid transparent;border-radius:10px;font-weight:500;font-size:clamp(1.0625rem,.8rem + .4vw,1.5rem);line-height:1.2;text-decoration:none;transition:background-color .16s ease,transform .12s ease}
 #mr-in .in-b:focus-visible{border-radius:10px}
@@ -82,6 +85,7 @@ html.mr-dark #mr-in{--p:#161513;--i:#EEE9E1;--s:#B8B1A6;--l:#3A3631;--h:#201E1B;
 #mr-in .in-win{display:grid;gap:clamp(1.75rem,3vw,2.5rem);scroll-margin-top:0;outline:none}
 #mr-in .in-win>div{display:grid;gap:18px;align-content:center}
 #mr-in .in-win ol{padding-left:1.35em;display:grid;gap:10px}
+#mr-in .in-win ol,#mr-in .in-win li{list-style:decimal}
 #mr-in .in-win li::marker{color:var(--k);font-weight:600}
 #mr-in b{font-weight:600}
 /* questions */
@@ -104,7 +108,7 @@ html.mr-dark #mr-in{--p:#161513;--i:#EEE9E1;--s:#B8B1A6;--l:#3A3631;--h:#201E1B;
 #mr-in .in-tabs>div{width:var(--t)}
 #mr-in .in-tabs img{position:absolute;top:0;right:0;width:calc(100% - var(--t) - 3.5vw);margin:0}
 #mr-in .in-head,#mr-in dl>div{grid-template-columns:minmax(0,5fr) minmax(0,7.4fr)}
-#mr-in .in-head p{align-self:end}
+#mr-in .in-head p{align-self:end;margin-bottom:calc(var(--t2)*.28)}
 #mr-in .in-win{grid-template-columns:minmax(0,5fr) minmax(0,7.4fr);gap:clamp(2rem,3.4vw,3.5rem)}
 }
 @media (max-width:1240px){#mr-in .in-live ul{grid-template-columns:repeat(4,1fr)}}
