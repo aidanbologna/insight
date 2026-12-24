@@ -52,7 +52,9 @@ jobs:
           python installers/windows/build_installer.py 2>&1 | tee pictures/build.txt
       - name: Install it, open every page, remove it
         shell: bash
-        run: python installers/windows/check_build.py --pictures pictures --screen 1600x1000 2>&1 | tee pictures/check.txt
+        run: |
+          tzutil //s "Eastern Standard Time"
+          python installers/windows/check_build.py --pictures pictures --screen 1680x1050 2>&1 | tee pictures/check.txt
       - name: Put the pictures on the build-check branch
         if: always()
         shell: bash
