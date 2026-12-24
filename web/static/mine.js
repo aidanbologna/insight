@@ -17,7 +17,6 @@
   var COLUMNS = [["Symbol", "symbol", ""], ["Name", "name", ""], ["Last", "last", "number"], ["Change", "change", "number"], ["% change", "pct", "number"], ["Day range", null, "number"], ["Volume", "volume", "number"], ["1 month", null, "month"], ["", null, "number"]];
 
   I.pages.watchlist = {
-    title: "Stock watchlist with price alerts",
     open: function (root, _, page) {
       var quotes = {}, sort = null, busyUntil = 0, say = h("p.small.faint", { role: "status" }, " "), table = h("div.card.table-scroll"), alerts = h("div.card.pad");
       var input = h("input.field", { type: "text", placeholder: "Add a symbol, e.g. COST", "aria-label": "Add a symbol to your watchlist", maxlength: 40 });
@@ -131,7 +130,6 @@
   // -------------------------------------------------------------------------------------------- portfolio ----
   var RANGES = ["1M", "6M", "YTD", "1Y", "5Y"];
   I.pages.portfolio = {
-    title: "Free portfolio tracker with no account",
     open: function (root, _, page) {
       var quotes = {}, profiles = {}, past = null, split = "Holdings", range = "1Y", known = "";
       function box(label, attrs) { return h("label.stacked", h("span", label), h("input.field", Object.assign({ type: "text", autocomplete: "off" }, attrs))); }

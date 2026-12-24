@@ -6,7 +6,6 @@
   var longDay = I.writer({ weekday: "long", month: "long", day: "numeric" }), shortDay = I.writer({ weekday: "short", month: "short", day: "numeric" });
 
   I.pages.calendar = {
-    title: "Earnings, Fed and economic report calendar",
     open: function (root, _, page) {
       var show = "", result = null, list = h("div.events", I.waiting(12, 16)), next = h("div", I.waiting(5, 18)), about = h("p.small.muted");
       I.add(root, [I.pageHead("Calendar", "Earnings, dividends, Fed meetings and key economic reports for the next four months."),
@@ -32,8 +31,13 @@
           }
           return [head, row(e)];
         }) : h("p.muted.empty-line", show === "earnings" || show === "dividend" ? ["Nothing scheduled for the stocks you follow. ", h("a", { href: "/watchlist" }, "Add some to your watchlist"), " to see their dates here."] : "Nothing scheduled in this category for the next few months."));
+        var today = I.today(), now = I.minutesNow();
+        function over(e) {                // today's report, already out
+          var at = /^(\d+):(\d+) ([AP])M/.exec(e.time || "");
+          return e.date === today && at && now > at[1] % 12 * 60 + +at[2] + (at[3] === "P" ? 720 : 0);
+        }
         var picks = [["fed", "Fed decision"], ["Consumer Price", "Inflation (CPI)"], ["Jobs report", "Jobs report"], ["GDP", "GDP"], ["earnings", "Next earnings"]].map(function (p) {
-          var e = result.events.find(function (x) { return x.type === p[0] || x.title.indexOf(p[0]) === 0; });
+          var e = result.events.find(function (x) { return (x.type === p[0] || x.title.indexOf(p[0]) === 0) && !over(x); });
           return e && h("div.next-row", h("strong", p[1]), h("span", shortDay(I.day(e.date)), h("small", e.type === "earnings" ? e.title.replace(/ earnings$/, "") + ", " + I.inDays(I.daysUntil(e.date)) : I.inDays(I.daysUntil(e.date)))));
         }).filter(Boolean);
         I.fill(next, picks.length ? picks : h("p.muted", "Nothing yet."));

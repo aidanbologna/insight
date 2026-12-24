@@ -7,7 +7,6 @@
   function onTheDay(v) { return Math.round(v) ? signed(v) + " on the day" : "No change on the day"; }
 
   I.pages.bonds = {
-    title: "Treasury yield curve today, explained",
     open: function (root, _, page) {
       var asof = h("p.small.faint", { role: "status" }, "Loading Treasury data…"), cards = h("div.index-grid", ["10-Year Yield", "2-Year Yield", "2s10s Spread", "3M–10Y Spread"].map(function (n) { return card(n, "—", null, " "); }));
       var curvePlace = h("div"), curve = I.lineChart(curvePlace), spreadPlace = h("div"), spreads = I.lineChart(spreadPlace), table = h("div", I.waiting(11, 15)), summary = h("p.lead", " ");

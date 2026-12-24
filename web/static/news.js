@@ -28,7 +28,6 @@
   };
 
   I.pages.news = {
-    title: "Market news from 24 outlets with bias ratings",
     open: function (root, _, page) {
       var topic = "All", query = "", free = false, limit = 30, stories = null;
       var asked = new URLSearchParams(location.search).get("topic");

@@ -117,6 +117,11 @@
       .formatToParts(new Date()).forEach(function (x) { p[x.type] = x.value; });
     return p.year + "-" + p.month + "-" + p.day;
   };
+  var hourThere = writer({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" }, EASTERN);
+  I.minutesNow = function () {              // minutes since midnight in New York
+    var p = hourThere(new Date()).split(":");
+    return p[0] * 60 + +p[1];
+  };
   I.daysUntil = function (text) { return Math.round((I.day(text) - I.day(I.today())) / 86400000); };
   I.inDays = function (n) { return n <= 0 ? "today" : n === 1 ? "tomorrow" : "in " + n + " days"; };
 
@@ -485,7 +490,8 @@
         here.timer = setTimeout(function () { if (!document.hidden && current === here) fn(); }, seconds * 1000);
       }
     };
-    I.title(page.title);
+    var known = C.pages.find(function (p) { return p.id === to.name; });       // the seven pages have one title everywhere
+    if (known) document.title = known.title; else I.title(page.title);
     try { here.handle = page.open(root, to.arg, ctx) || {}; }
     catch (e) { console.error(e); I.fill(root, I.trouble(e, function () { I.open(); })); }
   };

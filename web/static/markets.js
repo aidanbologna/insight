@@ -31,7 +31,6 @@
 
   // ------------------------------------------------------------------------------------------ overview ----
   I.pages.markets = {
-    title: "Markets",
     open: function (root, _, page) {
       var range = I.keep.setting("indexRange", "1M"), cards = {}, note = h("p.small.muted", "Percent change over the period, to compare how each index has moved.");
       var row = h("div.index-grid", C.indexes.map(function (x, i) {

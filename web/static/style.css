@@ -413,6 +413,7 @@ table.data { width: 100%; border-collapse: collapse; }
 .kind.fed { background: color-mix(in srgb, #5B7FA6 18%, var(--surface)); color: color-mix(in srgb, #5B7FA6 72%, var(--ink)); }
 .next-row { display: flex; justify-content: space-between; gap: 14px; padding: 10px 0; border-top: 1px solid var(--border); }
 .next-row:first-child { border-top: 0; }
+.next-row strong { flex: none; }
 .next-row span { text-align: right; }
 .next-row small { display: block; color: var(--faint); }
 .page-head + .faint { margin-top: 12px; }

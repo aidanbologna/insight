@@ -32,9 +32,7 @@
   }
 
   I.pages.home = {
-    title: "Free stock market app from The Milton Review",
     open: function (root, _, page) {
-      document.title = C.pages[0].title;
       var date = h("h2.brief-date", " "), brief = h("p.brief-text", "Gathering today's numbers…");
       var updated = h("p.updated", { role: "status" }, "Loading…"), notice = h("p.notice", { hidden: true });
       var grid = h("div.snapshot-grid", C.snapshot.map(emptyCard)), articles = h("div.article-grid.latest", [1, 2, 3].map(function () { return h("div.card.article", I.waiting(5)); }));
