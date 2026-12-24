@@ -1,10 +1,12 @@
 """Tries the finished downloads the way a person would, on a Windows nobody has used before.
 
-    python installers/windows/check_build.py [--release FOLDER] [--pictures FOLDER]
+    python installers/windows/check_build.py [--release FOLDER] [--pictures FOLDER] [--screen 1600x1000]
 
 It installs release/InsightByMilton-Setup.exe silently, opens the app on each of its seven pages and
-photographs them, closes it, and uninstalls it again. GitHub runs this after every build
-(.github/workflows/windows-app.yml), so a broken download is caught before anyone gets it.
+photographs them, closes it, and uninstalls it again. With --screen it first looks at four pages on the
+screen as it is (GitHub's is only 1024 wide, like a small laptop) and then makes the screen that size.
+GitHub runs this after every build (.github/workflows/windows-app.yml), so a broken download is caught
+before anyone gets it.
 
 Nothing real is touched: the install, the shortcuts, the Apps entry and the app's settings all go to a
 scratch folder and a test registry key.
@@ -27,6 +29,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 PAGES = ("Home", "Markets", "News", "Watchlist", "Portfolio", "Calendar", "Bond Market")
+SMALL_SCREEN_PAGES = ("Home", "Markets", "News", "Portfolio")
 HOLDINGS = [{"symbol": "AAPL", "name": "Apple Inc.", "shares": 10, "cost": 210},
             {"symbol": "KO", "name": "The Coca-Cola Company", "shares": 25, "cost": 62}]
 user32 = ctypes.windll.user32
@@ -61,6 +64,34 @@ def windows_of(process):
     return found
 
 
+class ScreenMode(ctypes.Structure):
+    """Windows calls it DEVMODEW."""
+    _fields_ = [("dmDeviceName", wintypes.WCHAR * 32), ("dmSpecVersion", wintypes.WORD),
+                ("dmDriverVersion", wintypes.WORD), ("dmSize", wintypes.WORD), ("dmDriverExtra", wintypes.WORD),
+                ("dmFields", wintypes.DWORD), ("dmPosition", wintypes.LONG * 2), ("dmOrientation", wintypes.DWORD * 2),
+                ("dmPrinter", wintypes.SHORT * 5), ("dmFormName", wintypes.WCHAR * 32), ("dmLogPixels", wintypes.WORD),
+                ("dmBitsPerPel", wintypes.DWORD), ("dmPelsWidth", wintypes.DWORD), ("dmPelsHeight", wintypes.DWORD),
+                ("dmRest", wintypes.DWORD * 10)]
+
+
+def resize_screen(width, height):
+    """Give the screen the size on offer that is nearest to the one asked for. Returns the size it has now."""
+    modes, mode = {}, ScreenMode()
+    mode.dmSize = ctypes.sizeof(ScreenMode)
+    number = 0
+    while user32.EnumDisplaySettingsW(None, number, ctypes.byref(mode)):
+        modes[(mode.dmPelsWidth, mode.dmPelsHeight)] = number
+        number += 1
+    say(f"  sizes on offer: {', '.join(f'{w}x{h}' for w, h in sorted(modes))}")
+    if modes:
+        best = min(modes, key=lambda size: abs(size[0] - width) + abs(size[1] - height))
+        user32.EnumDisplaySettingsW(None, modes[best], ctypes.byref(mode))
+        answer = user32.ChangeDisplaySettingsW(ctypes.byref(mode), 0)
+        say(f"  asked for {best[0]}x{best[1]}: {'done' if answer == 0 else f'refused ({answer})'}")
+        time.sleep(3)
+    return user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+
+
 def photograph(handle, path):
     user32.ShowWindow(handle, 9)
     user32.SetForegroundWindow(handle)
@@ -74,6 +105,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--release", default=os.path.join(ROOT, "release"))
     parser.add_argument("--pictures", default=os.path.join(ROOT, "release", "pictures"))
+    parser.add_argument("--screen", metavar="WIDTHxHEIGHT")
     options = parser.parse_args()
     from build_installer import app_version
     version = app_version()
@@ -103,12 +135,12 @@ def main():
     for place in ("Desktop", "Start Menu"):
         check(os.path.isfile(os.path.join(shell, place, "Insight by Milton.lnk")), f"shortcut on the {place}")
 
-    say("\nOpening every page")
     with open(os.path.join(data, "InsightByMilton", "portfolio.json"), "w", encoding="utf-8") as f:
         json.dump(HOLDINGS, f)
-    for number, page in enumerate(PAGES, start=1):
+
+    def look_at(page, picture, theme="light"):
         with open(os.path.join(data, "InsightByMilton", "settings.json"), "w", encoding="utf-8") as f:
-            json.dump({"welcomed": version, "page": page, "theme": "light", "check_updates": False}, f)
+            json.dump({"welcomed": version, "page": page, "theme": theme, "check_updates": False}, f)
         started = time.time()
         app = subprocess.Popen([exe], env=env, cwd=folder)
         opened = []
@@ -119,7 +151,7 @@ def main():
         time.sleep(22)                                  # time for the numbers to arrive
         opened = [w for w in windows_of(app) if w[1].startswith("Insight by Milton")]
         check(bool(opened) and page in opened[0][1], f"{page}: titled “{opened[0][1] if opened else ''}”")
-        photograph(opened[0][0], os.path.join(options.pictures, f"{number}-{page.lower().replace(' ', '-')}.png"))
+        photograph(opened[0][0], os.path.join(options.pictures, picture + ".png"))
         user32.PostMessageW(opened[0][0], 0x0010, 0, 0)                 # WM_CLOSE, like pressing the X
         try:
             app.wait(40)
@@ -127,6 +159,17 @@ def main():
             app.kill()
             check(False, f"{page}: closes by itself")
         check(app.returncode == 0, f"{page}: closed cleanly")
+
+    if options.screen:
+        say(f"\nOn a screen of {user32.GetSystemMetrics(0)}x{user32.GetSystemMetrics(1)}")
+        for page in SMALL_SCREEN_PAGES:
+            look_at(page, "small-" + page.lower())
+        say("\nMaking the screen bigger")
+        say("  now it is {}x{}".format(*resize_screen(*map(int, options.screen.split("x")))))
+    say("\nOpening every page")
+    for number, page in enumerate(PAGES, start=1):
+        look_at(page, f"{number}-{page.lower().replace(' ', '-')}")
+    look_at("Home", "1-home-dark", "dark")
 
     say("\nRemoving it")
     subprocess.run([exe, "--uninstall", "--quiet"], env=env, timeout=120)
