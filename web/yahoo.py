@@ -31,7 +31,7 @@ from .source import DETAIL_FIELDS, MarketSource, SourceBusy, SourceFailed
 
 API_HOSTS = ("https://query1.finance.yahoo.com", "https://query2.finance.yahoo.com")
 SITE = "https://finance.yahoo.com"
-AT_ONCE = 20                    # the most symbols Yahoo takes in one request
+AT_ONCE = core.SPARK_MOST       # the most symbols Yahoo takes in one request
 DAILY_KEEP = 15 * 60            # seconds ten years of daily prices are reused, so changing the range is instant
 SUMMARY_KEEP = 10 * 60          # seconds a company's details are reused between the pages that need them
 MODULES = ("quoteType,price,summaryProfile,summaryDetail,defaultKeyStatistics,financialData,"
@@ -199,54 +199,17 @@ class YahooSource(MarketSource):
     # --- prices -----------------------------------------------------------------------------------------
     def _spark(self, symbols, **params):
         """{symbol: (facts, times, closes)} for up to 20 symbols in one request."""
-        data = self._json(self.prices, "/v7/finance/spark", {"symbols": ",".join(symbols), **params})
-        found = {}
-        for item in ((data or {}).get("spark") or {}).get("result") or []:
-            answer = (item.get("response") or [None])[0]
-            if not answer or not answer.get("meta"):
-                continue
-            closes = (((answer.get("indicators") or {}).get("quote") or [{}])[0].get("close")) or []
-            found[item["symbol"]] = (answer["meta"], answer.get("timestamp") or [], closes)
-        return found
+        return core.read_spark(self._json(self.prices, "/v7/finance/spark", {"symbols": ",".join(symbols), **params}))
 
     def quotes(self, symbols):
         symbols, found = list(symbols), {}
         for i in range(0, len(symbols), AT_ONCE):
             for symbol, (facts, _, closes) in self._spark(symbols[i:i + AT_ONCE], range="1mo",
                                                           interval="1d").items():
-                priced = self._quote(facts, closes)
+                priced = core.price_today(facts, closes)
                 if priced:
                     found[symbol] = priced
         return found
-
-    @staticmethod
-    def _quote(facts, closes):
-        """The latest price with its change since the last session's close."""
-        closes = [c for c in closes if c is not None]
-        last = facts.get("regularMarketPrice")
-        last = last if last is not None else closes[-1] if closes else None
-        if last is None:
-            return None
-        percent = facts.get("regularMarketChangePercent")
-        before = closes[-2] if len(closes) > 1 else None
-        if percent is not None:
-            # Yahoo gives the exact percentage but not the exact close it is measured from. The close in the
-            # month's prices is that number for most symbols; for some indexes it is a different one.
-            exact = last / (1 + percent / 100) if percent > -100 else None
-            change = facts.get("fulldayChange")
-            if exact is None:
-                before = last
-            elif before is None or abs(before / exact - 1) > 3e-5:
-                same = change is not None and facts.get("fulldayPrice") == last
-                before = last - change if same and abs((last - change) / exact - 1) < 3e-5 else exact
-        before = before if before else last
-        closes = closes[:-1] + [last] if closes else [last]
-        return {"last": last, "prev": before, "change": last - before,
-                "pct": (last / before - 1) * 100 if before else 0.0,
-                "high": facts.get("regularMarketDayHigh") or last, "low": facts.get("regularMarketDayLow") or last,
-                "volume": facts.get("regularMarketVolume") or 0, "spark": closes[-22:],
-                "name": core.tidy_name(facts.get("shortName") or facts.get("longName") or ""),
-                "type": facts.get("instrumentType") or ""}
 
     def indexes(self, range_key):
         """The four big indexes over a range: {"t": [...], "series": {symbol: [closes]}}."""
@@ -520,7 +483,7 @@ class YahooSource(MarketSource):
                  "regularMarketVolume": meta.get("regularMarketVolume"),
                  "fiftyTwoWeekLow": meta.get("fiftyTwoWeekLow"), "fiftyTwoWeekHigh": meta.get("fiftyTwoWeekHigh"),
                  "regularMarketOpen": bars["open"][-1]}
-        priced = self._quote(meta, bars["close"][-3:])
+        priced = core.price_today(meta, bars["close"][-3:])
         facts["regularMarketPreviousClose"] = priced["prev"] if priced else None
         traded = [v for v in bars["volume"][-63:] if v]
         if traded:

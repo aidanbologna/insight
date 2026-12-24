@@ -48,6 +48,9 @@ SECURITY_HEADERS = {
                                "base-uri 'self'; form-action 'self' mailto:; frame-ancestors 'self' "
                                "https://www.themiltonreview.net https://themiltonreview.net https://*.filesusr.com",
 }
+# The Milton Review's own pages may read these two answers: its page about Insight shows live prices.
+THE_SITE = ("https://www.themiltonreview.net", "https://themiltonreview.net")
+SHARED_WITH_THE_SITE = ("/api/snapshot", "/api/health")
 YEAR = "public, max-age=31536000, immutable"
 
 
@@ -167,6 +170,10 @@ def create_app(source=None, settings=None, clock=time.time, sleep=time.sleep, fe
         response = await call_next(request)
         for name, value in SECURITY_HEADERS.items():
             response.headers.setdefault(name, value)
+        if path in SHARED_WITH_THE_SITE:
+            response.headers.add_vary_header("Origin")
+            if request.headers.get("origin") in THE_SITE:
+                response.headers["Access-Control-Allow-Origin"] = request.headers["origin"]
         if path.startswith("/api/"):
             response.headers.setdefault("Cache-Control", "no-store")
         elif path.startswith("/static/"):       # the address carries the version, so it can be kept for good
