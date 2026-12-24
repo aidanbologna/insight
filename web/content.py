@@ -44,6 +44,11 @@ PAGES = [
                     "and what they say about a recession, in plain English.",
      "words": "treasury yields yield curve bonds recession"},
 ]
+# Reached from Markets, so it isn't one of the seven pages in the menu.
+COMPARE = {"id": "compare", "path": "/compare", "name": "Compare",
+           "title": "Compare stocks side by side | Insight by Milton",
+           "description": "Put up to five stocks, ETFs or cryptocurrencies on one chart and compare their returns, "
+                          "valuation, margins, growth, debt and dividends in one table. Free, no account."}
 
 
 def content():

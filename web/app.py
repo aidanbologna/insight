@@ -28,7 +28,7 @@ import insight_core as core
 
 from . import WEB_VERSION, shape
 from .config import Settings
-from .content import PAGES, content_js
+from .content import COMPARE, PAGES, content_js
 from .limits import (BadRequest, NotFound, VisitorLimiter, clean_mover, clean_overview_range, clean_query,
                      clean_range, clean_symbol, clean_symbols)
 from .service import DataService
@@ -192,9 +192,10 @@ def create_app(source=None, settings=None, clock=time.time, sleep=time.sleep, fe
     # --- data -------------------------------------------------------------------------------------
     @app.api_route("/api/health", methods=["GET", "HEAD"])
     def health():
-        """Answers without touching the data source, so a host can check it as often as it likes."""
+        """Answers without touching the data source, so a host can check it as often as it likes. A page asks
+        it first, to wake the server and to say whether the market is open while the prices are on their way."""
         return {"status": "ok", "app": core.APP_NAME, "web_version": WEB_VERSION,
-                "uptime_seconds": int(clock() - service.started)}
+                "uptime_seconds": int(clock() - service.started), "market": shape.market()}
 
     @app.get("/api/snapshot")
     def snapshot():
@@ -335,12 +336,21 @@ def create_app(source=None, settings=None, clock=time.time, sleep=time.sleep, fe
         add_page(spec)
     by_id = {spec["id"]: spec for spec in PAGES}
 
+    @app.api_route(COMPARE["path"], methods=["GET", "HEAD"], include_in_schema=False)
+    def compare_page(request: Request, symbols: str = ""):
+        try:
+            wanted = clean_symbols(symbols, most=5) if symbols.strip(", ") else []
+        except BadRequest:                  # the page itself says what it couldn't find
+            wanted = []
+        return page(request, COMPARE, title=f"{' vs '.join(wanted)}: stock comparison | {core.APP_NAME}"
+                    if len(wanted) > 1 else None)
+
     @app.api_route("/markets/{symbol}", methods=["GET", "HEAD"], include_in_schema=False)
     def stock_page(request: Request, symbol: str):
         symbol = clean_symbol(symbol)
         name = dict(core.BIG_STOCKS).get(symbol)
         return page(request, by_id["markets"], f"/markets/{symbol}",
-                    f"{name + ' (' + symbol + ')' if name else symbol} stock chart, ratings and earnings | {core.APP_NAME}",
+                    f"{name + ' (' + symbol + ')' if name else symbol} stock chart and ratings | {core.APP_NAME}",
                     f"{name or symbol}: price chart from one day to all time, key statistics, the last earnings report in "
                     "plain English and a rating of its fundamentals. Free, no account.")
 
@@ -350,7 +360,7 @@ def create_app(source=None, settings=None, clock=time.time, sleep=time.sleep, fe
         if not known:
             return page(request, by_id["news"], status=404)
         return page(request, by_id["news"], f"/news/{outlet}",
-                    f"{known['name']}: bias rating and top business stories | {core.APP_NAME}",
+                    f"{known['name']}: bias rating and top stories | {core.APP_NAME}",
                     f"{known['name']} is rated {known['bias']} by AllSides. See what it covers, who owns it and its "
                     "latest business headlines.")
 
@@ -365,7 +375,7 @@ def create_app(source=None, settings=None, clock=time.time, sleep=time.sleep, fe
 
     @app.get("/sitemap.xml", include_in_schema=False)
     def sitemap(request: Request):
-        paths = [spec["path"] for spec in PAGES] + [f"/markets/{symbol}" for symbol, _ in core.BIG_STOCKS]
+        paths = [spec["path"] for spec in PAGES + [COMPARE]] + [f"/markets/{symbol}" for symbol, _ in core.BIG_STOCKS]
         lines = "".join(f"  <url><loc>{html.escape(address(request) + path)}</loc></url>\n" for path in paths)
         return Response('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/'
                         f'sitemap/0.9">\n{lines}</urlset>\n', media_type="application/xml")

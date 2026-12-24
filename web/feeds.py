@@ -4,9 +4,7 @@ of economic reports. Each comes straight from its publisher, with the code the W
 
 import csv
 import io
-import json
 import logging
-import os
 import re
 from datetime import datetime, timedelta
 
@@ -14,7 +12,6 @@ import insight_core as core
 
 log = logging.getLogger("insight.web")
 SUMMARY_LENGTH = 230            # letters of a story's summary that are sent to the page
-KNOWN_DATES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "known_dates.json")
 
 
 def shorten(text, length=SUMMARY_LENGTH):
@@ -105,31 +102,15 @@ class Feeds:
 
     # --- the calendar ----------------------------------------------------------------------------------
     def economy(self):
-        """Fed meetings and economic reports: {"events": [...], "failed": [publishers not reached]}.
-
-        The Bureau of Labor Statistics turns away many web hosts. Its dates for the year are announced in
-        advance, so they are kept in known_dates.json and used when it can't be reached."""
+        """Fed meetings and economic reports: {"events": [...], "failed": [publishers not reached]}."""
         events, failed = [], []
-        known = self._known_dates()
         for name, fetch in core.ECONOMIC_SOURCES:
             try:
                 found = fetch()
                 if not found:
                     raise ValueError("no dates on the page")
+                events += found
             except Exception as exc:
                 log.warning("calendar: %s: %s", name, str(exc)[:160])
-                found = known.get(name) or []
-                if not any(e["date"] >= datetime.now() for e in found):
-                    failed.append(name)
-            events += found
+                failed.append(name)
         return {"events": events, "failed": failed}
-
-    @staticmethod
-    def _known_dates():
-        try:
-            with open(KNOWN_DATES, encoding="utf-8") as f:
-                listed = json.load(f)["publishers"]
-        except (OSError, ValueError, KeyError):
-            return {}
-        return {name: [{**event, "date": datetime.strptime(event["date"], "%Y-%m-%d")} for event in events]
-                for name, events in listed.items()}

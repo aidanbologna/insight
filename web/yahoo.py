@@ -23,7 +23,7 @@ import re
 import threading
 import time
 from datetime import datetime, timezone
-from urllib.parse import quote as url_quote
+from urllib.parse import quote as url_quote, unquote
 
 import insight_core as core
 
@@ -456,9 +456,9 @@ class YahooSource(MarketSource):
         text = self._get(self.page, f"/quote/{url_quote(symbol, safe='')}/", hosts=(SITE,))
         if not text:
             return None
-        marker = "/v10/finance/quoteSummary/" + url_quote(symbol, safe="")
-        for tag in re.finditer(r"<script\b([^>]*)>(.*?)</script>", text, re.S):
-            if "data-url" in tag.group(1) and marker in html.unescape(tag.group(1)):
+        marker = f"/v10/finance/quoteSummary/{symbol}?"
+        for tag in re.finditer(r"<script\b([^>]*\bdata-url=[^>]*)>(.*?)</script>", text, re.S):
+            if marker in unquote(html.unescape(tag.group(1))):
                 try:
                     body = json.loads(json.loads(tag.group(2))["body"])
                     return body["quoteSummary"]["result"][0]

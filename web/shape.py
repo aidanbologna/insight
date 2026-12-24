@@ -38,12 +38,12 @@ def freshness(service, answers, as_of=None):
     if as_of is None:
         as_of = min((a.fetched for a in answers), default=service.clock())
     return {"as_of": iso(as_of), "stale": stale, "notice": service.notice() if stale else None,
-            "source": service.source.name}
+            "source": service.source.name, "market": market()}
 
 
 def age(answer):
     """The same for answers that come straight from their publisher."""
-    return {"as_of": iso(answer.fetched), "stale": answer.stale}
+    return {"as_of": iso(answer.fetched), "stale": answer.stale, "market": market()}
 
 
 def quote(q):
@@ -62,12 +62,14 @@ def refresh_seconds(anything=True):
 
 
 def market():
+    """Whether the market is open, in words, and the moment it closes so the page can count down to it."""
     is_open, text = core.market_status()
-    return {"open": is_open, "text": text}
+    hours = core.market_hours(core.now_eastern().date()) if is_open else None
+    return {"open": is_open, "text": text, "closes": iso(hours[1].timestamp()) if hours else None}
 
 
 def snapshot(service, priced):
-    """The Home page: today's date, whether the market is open, the brief and the eight cards."""
+    """The Home page: today's date, the brief and the eight cards."""
     quotes = {sym: a.value for sym, a in priced.items()}
     cards = []
     for label, symbol, kind in core.SNAPSHOT:
@@ -75,7 +77,6 @@ def snapshot(service, priced):
         cards.append({"label": label, "symbol": symbol, "kind": kind, **(quote(q) if q else {"last": None})})
     return plain({
         "date": core.now_eastern().strftime("%A, %B %d").replace(" 0", " "),
-        "market": market(),
         "brief": core.compose_brief(quotes),
         "cards": cards,
         "refresh_seconds": refresh_seconds(bool(quotes)),
@@ -85,7 +86,7 @@ def snapshot(service, priced):
 
 def quotes(service, priced, missing):
     return plain({"quotes": {sym: quote(a.value) for sym, a in priced.items()}, "missing": missing,
-                  "market": market(), "refresh_seconds": refresh_seconds(bool(priced)),
+                  "refresh_seconds": refresh_seconds(bool(priced)),
                   **freshness(service, priced.values())})
 
 
