@@ -1,0 +1,22 @@
+{
+  "name": "Insight by Milton",
+  "short_name": "Insight",
+  "description": "A free stock market app from The Milton Review: charts, news, a watchlist, a portfolio and the yield curve.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FDFBF7",
+  "theme_color": "#FDFBF7",
+  "categories": ["finance", "education", "news"],
+  "icons": [
+    { "src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/static/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Markets", "url": "/markets" },
+    { "name": "News", "url": "/news" },
+    { "name": "Portfolio", "url": "/portfolio" }
+  ]
+}

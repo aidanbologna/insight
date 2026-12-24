@@ -3,7 +3,9 @@
   "use strict";
 
   var KIND_NAMES = { quotes: "Prices", history: "Charts", details: "Company details", earnings: "Earnings",
-                     search: "Search" };
+                     search: "Search", movers: "Movers", indexes: "Index chart", closes: "Portfolio history",
+                     profile: "Sectors and dates", news: "News feeds", stock_news: "News about a stock",
+                     milton: "Milton Review articles", treasury: "Treasury yields", economy: "Economic calendar" };
   var RESULT = { failed: ["Failed", "weak"], rate_limited: ["Slow down", "fair"], empty: ["Empty", "fair"] };
 
   function byId(id) { return document.getElementById(id); }
@@ -68,6 +70,11 @@
       ["Visitor address taken from", (v.address_from === "forwarded" ? "the host's forwarding header" : "the connection") +
         " (this request passed " + v.forwarding_steps_on_this_request + " forwarding step" +
         (v.forwarding_steps_on_this_request === 1 ? "" : "s") + ")"],
+      ["Ways into the data source", (s.doors || []).map(function (d) {
+        return d.name + ": " + d.ok + " worked" + (d.refused ? ", " + d.refused + " refused" : "") +
+          (d.failed ? ", " + d.failed + " failed" : "") + (d.shut_seconds ? ", resting " + duration(d.shut_seconds) : "") +
+          (d.last_problem ? " (last problem: " + d.last_problem + ")" : "");
+      }).join(". ") || "not reported"],
       ["Memory in use", s.memory_mb == null ? "not available on this system" : s.memory_mb + " MB"],
       ["Web version", s.web_version]
     ];

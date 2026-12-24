@@ -3,11 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Status · Insight by Milton</title>
+  <title>Server status | Insight by Milton</title>
   <meta name="robots" content="noindex">
-  <link rel="icon" href="/favicon.ico">
+  <link rel="icon" href="/static/favicon-48.png" type="image/png" sizes="48x48">
   <link rel="stylesheet" href="/theme.css">
   <link rel="stylesheet" href="/static/style.css">
+  <script src="/content.js"></script>
   <script src="/static/theme.js"></script>
 </head>
 <body>
@@ -16,7 +17,12 @@
       <a class="logo" href="/" aria-label="Insight by Milton, home"></a>
       <nav class="nav" aria-label="Pages">
         <a class="nav-link" href="/">Home</a>
-        <a class="nav-link is-current" href="/status" aria-current="page">Status</a>
+        <a class="nav-link" href="/markets">Markets</a>
+        <a class="nav-link" href="/news">News</a>
+        <a class="nav-link" href="/watchlist">Watchlist</a>
+        <a class="nav-link" href="/portfolio">Portfolio</a>
+        <a class="nav-link" href="/calendar">Calendar</a>
+        <a class="nav-link" href="/bonds">Bond Market</a>
       </nav>
       <div class="header-actions">
         <button class="round-button" id="theme-toggle" type="button" aria-label="Switch between light and dark">
@@ -35,7 +41,7 @@
   </header>
 
   <main class="wrap">
-    <h1 class="page-title">Status</h1>
+    <h1 class="page-title">Server status</h1>
     <p class="page-subtitle" id="subtitle" role="status" aria-live="polite">Loading…</p>
 
     <div class="status-cards">
@@ -81,7 +87,7 @@
       </div>
     </section>
 
-    <p class="preview-note">These numbers start again from zero whenever the server restarts, which a free
+    <p class="small muted center status-note">These numbers start again from zero whenever the server restarts, which a free
       hosting plan does after every quiet spell. The same information is available as data at
       <a href="/api/status">/api/status</a>.</p>
   </main>
@@ -89,7 +95,7 @@
   <footer class="site-footer">
     <div class="wrap footer-row">
       <span class="footer-note">© <span id="year">2026</span> The Milton Review · Not financial advice</span>
-      <a href="/">Home</a>
+      <span class="footer-links"><a href="/">Back to the app</a></span>
     </div>
   </footer>
 
