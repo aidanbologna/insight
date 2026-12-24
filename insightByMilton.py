@@ -2994,7 +2994,14 @@ class Page(tk.Frame):
         text = tk.Frame(head, bg=BG)
         text.pack(side="left", anchor="w")
         label(text, title, "page_title").pack(anchor="w")
-        label(text, subtitle, "body", fg=MUTED).pack(anchor="w", pady=(S(4), 0))
+        note = label(text, subtitle, "body", fg=MUTED, justify="left")
+        note.pack(anchor="w", pady=(S(4), 0))
+
+        def fit(event):     # in a narrow window the words wrap before the buttons beside them are cut off
+            beside = sum(child.winfo_reqwidth() for child in head.winfo_children() if child is not text)
+            note.configure(wraplength=max(event.width - beside - S(48), S(240)))
+
+        head.bind("<Configure>", lambda e: e.widget is head and fit(e))
         return head
 
 
@@ -4761,7 +4768,7 @@ class WatchlistPage(Page):
         wrap = tk.Frame(self.scroller.inner, bg=BG)
         wrap.pack(fill="both", expand=True, padx=S(56), pady=(0, S(40)))
 
-        head = self.page_header(wrap, "Watchlist", "Your saved symbols, refreshed every minute. "
+        head = self.page_header(wrap, "Watchlist", "The stocks you want to keep an eye on. "
                                                    "Click a row to open its chart, or a column to sort.")
         controls = tk.Frame(head, bg=BG)
         controls.pack(side="right", anchor="s")
@@ -5247,8 +5254,8 @@ class PortfolioPage(Page):
         self.scroller.pack(fill="both", expand=True)
         wrap = tk.Frame(self.scroller.inner, bg=BG)
         wrap.pack(fill="both", expand=True, padx=S(56), pady=(0, S(40)))
-        head = self.page_header(wrap, "Portfolio", "Track what you own — value, gains, allocation and dividend "
-                                                   "income. Prices refresh every minute.")
+        head = self.page_header(wrap, "Portfolio", "Track what you own or practice with: value, gains, allocation "
+                                                   "and dividend income. Saved only on this computer.")
         RoundButton(head, "Refresh", self.refresh, kind="ghost").pack(side="right", anchor="s")
         RoundButton(head, "Export CSV", self.export_csv, kind="ghost").pack(side="right", anchor="s", padx=(0, S(10)))
         RoundButton(head, "Import CSV", self.import_csv).pack(side="right", anchor="s", padx=(0, S(10)))
@@ -5992,19 +5999,32 @@ class App(tk.Tk, _DropSupport):
         self._tick()
 
     # --- window setup -----------------------------------------------------------
+    def _free_screen(self):
+        """The part of the screen the taskbar leaves free: (left, top, width, height)."""
+        if sys.platform == "win32":
+            import ctypes
+            from ctypes import wintypes
+            area = wintypes.RECT()
+            if ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(area), 0):      # SPI_GETWORKAREA
+                return area.left, area.top, area.right - area.left, area.bottom - area.top
+        return 0, 0, self.winfo_screenwidth(), self.winfo_screenheight()
+
     def _size_window(self):
         sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
-        w, h = min(S(1400), int(sw * SCREEN_SHARE)), min(S(900), int(sh * 0.88))
+        left, top, free_w, free_h = self._free_screen()
+        tallest = free_h - S(44)        # Windows adds the title bar to the height asked for
+        w, h = min(S(1400), int(free_w * SCREEN_SHARE)), min(S(900), tallest)
         self.minsize(min(S(1100), w), min(S(680), h))
         saved = re.match(r"(\d+)x(\d+)\+(-?\d+)\+(-?\d+)$", self.settings.get("geometry", ""))
         if saved:   # reopen where you left it, as long as it still fits on this screen
             sw_, sh_, sx, sy = map(int, saved.groups())
             if sw_ <= sw and sh_ <= sh and -20 <= sx <= sw - 200 and 0 <= sy <= sh - 200:
-                self.geometry(saved.group(0))
+                sh_ = min(sh_, tallest)             # never with its bottom line behind the taskbar
+                self.geometry(f"{sw_}x{sh_}+{sx}+{max(min(sy, top + tallest - sh_), top)}")
                 if self.settings.get("zoomed"):
                     self.after(10, lambda: self.state("zoomed"))
                 return
-        self.geometry(f"{w}x{h}+{(sw - w) // 2}+{max((sh - h) // 2 - S(20), 0)}")
+        self.geometry(f"{w}x{h}+{left + (free_w - w) // 2}+{top + max((tallest - h) // 2, 0)}")
 
     def _set_icon(self):
         ico = resource_path("icon.ico")

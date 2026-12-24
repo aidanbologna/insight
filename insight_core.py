@@ -1357,21 +1357,53 @@ def price_today(facts, closes):
             "type": facts.get("instrumentType") or ""}
 
 
-def _combined_quotes(symbols):
-    """Prices for 20 symbols in each request, so a page of 40 stocks asks Yahoo twice and not 40 times."""
+def align_closes(found, daily):
+    """Puts the closes of several symbols on one shared list of times: {"t": [...], "series": {symbol: [...]}}.
+    A symbol that didn't trade at a moment keeps its last price; before its first price it has None."""
+    columns, times = {}, {}
+    for symbol, (facts, stamps, closes) in found.items():
+        shift = facts.get("gmtoffset") or 0
+        column = {}
+        for stamp, close in zip(stamps, closes):
+            if close is None:
+                continue
+            key = (stamp + shift) // 86400 if daily else stamp      # days line up by date, not by minute
+            column[key] = close
+            times.setdefault(key, stamp)
+        columns[symbol] = column
+    if "^GSPC" in columns and len(columns) > 1 and daily:           # leave out weekends (crypto trades then)
+        keep = set(columns["^GSPC"])
+        times = {k: t for k, t in times.items() if k in keep}
+    order = sorted(times)
+    series = {}
+    for symbol, column in columns.items():
+        line, last = [], None
+        for key in order:
+            last = column.get(key, last)
+            line.append(last)
+        series[symbol] = line
+    return {"t": [times[k] for k in order], "series": series}
+
+
+def _combined_prices(symbols, period, interval):
+    """{symbol: (facts, times, closes)} with 20 symbols in each request, so a page of 40 stocks asks Yahoo
+    twice and not 40 times."""
     from curl_cffi import requests as browser_like      # comes with yfinance
     found = {}
     for i in range(0, len(symbols), SPARK_MOST):
-        answer = browser_like.get(SPARK_URL, params={"symbols": ",".join(symbols[i:i + SPARK_MOST]), "range": "1mo",
-                                                     "interval": "1d"}, impersonate="chrome", timeout=15)
+        answer = browser_like.get(SPARK_URL, params={"symbols": ",".join(symbols[i:i + SPARK_MOST]), "range": period,
+                                                     "interval": interval}, impersonate="chrome", timeout=15)
         if answer.status_code == 429:
             raise ConnectionError("Too Many Requests")  # the words note_rate_limit() listens for
         if answer.status_code == 200:
-            for symbol, (facts, _, closes) in read_spark(answer.json()).items():
-                priced = price_today(facts, closes)
-                if priced:
-                    found[symbol] = priced
+            found.update(read_spark(answer.json()))
     return found
+
+
+def _combined_quotes(symbols):
+    priced = {symbol: price_today(facts, closes)
+              for symbol, (facts, _, closes) in _combined_prices(symbols, "1mo", "1d").items()}
+    return {symbol: quote for symbol, quote in priced.items() if quote}
 
 
 def _downloaded_quotes(symbols):
@@ -1469,11 +1501,20 @@ def latest_release():
 def fetch_index_history(range_key):
     """Closing levels of the four major indices over a range, aligned on one time axis."""
     period, interval = OVERVIEW_RANGES[range_key]
+    symbols = [s for _, s in INDEXES]
+    try:
+        found = _combined_prices(symbols, period, interval)
+        if len(found) == len(symbols):
+            lines = align_closes(found, daily=interval in ("1d", "1wk"))
+            times = pd.to_datetime(lines["t"], unit="s", utc=True).tz_convert("America/New_York")
+            return pd.DataFrame(lines["series"], index=times).astype(float).ffill().bfill()
+    except Exception as exc:
+        note_rate_limit(exc)
     with YF_LOCK:
-        df = yf.download([s for _, s in INDEXES], period=period, interval=interval,
+        df = yf.download(symbols, period=period, interval=interval,
                          auto_adjust=True, progress=False, threads=True)
     close = df["Close"] if isinstance(df.columns, pd.MultiIndex) else df[["Close"]]
-    return close.dropna(how="all").ffill().bfill()
+    return close.dropna(how="all").dropna(axis=1, how="all").ffill().bfill()     # an index that failed is left out
 
 
 def fetch_movers(kind, count=8):
@@ -1845,10 +1886,15 @@ def fetch_portfolio(symbols):
 def fetch_portfolio_history(symbols):
     """Five years of daily closes for the holdings and the S&P 500."""
     def fetch():
+        wanted = list(symbols) + ["^GSPC"]
         with YF_LOCK:
-            df = yf.download(list(symbols) + ["^GSPC"], period="5y", interval="1d", auto_adjust=True,
-                             progress=False, threads=True)
-        close = df["Close"] if isinstance(df.columns, pd.MultiIndex) else df[["Close"]]
+            df = yf.download(wanted, period="5y", interval="1d", auto_adjust=True, progress=False, threads=True)
+        close = (df["Close"] if isinstance(df.columns, pd.MultiIndex) else df[["Close"]]).dropna(axis=1, how="all")
+        for symbol in [s for s in wanted if s not in close]:        # a group download sometimes misses one
+            again = yf.Ticker(symbol).history(period="5y", interval="1d", auto_adjust=True)
+            if not again.empty:
+                again.index = again.index.tz_localize(None).normalize()
+                close = close.join(again["Close"].rename(symbol), how="outer")
         return close.ffill()
     return _cached(("portfolio-history", tuple(sorted(symbols))), 15 * 60, fetch)
 
