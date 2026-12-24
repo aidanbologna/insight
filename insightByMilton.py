@@ -157,6 +157,7 @@ SALES_FILE = os.path.join(DATA_DIR, "sales.json")
 # -----------------------------------------------------------------------------
 SCALE = 1.0      # set from the screen DPI once the window exists
 FONTS = {}       # named fonts, filled in by init_fonts()
+SCREEN_SHARE = 0.92     # how much of the screen's width the window may take
 
 
 def S(px):
@@ -5920,6 +5921,12 @@ class App(tk.Tk, _DropSupport):
         global SCALE
         super().__init__()
         SCALE = self.winfo_fpixels("1i") / 96
+        # The pages need 1,100 units across. A screen without that much room, such as a small laptop with its
+        # text size turned up, gets everything drawn a little smaller, so nothing is cut off at the sides.
+        fits = self.winfo_screenwidth() * SCREEN_SHARE / 1100
+        if fits < SCALE:
+            SCALE = max(fits, SCALE * 0.7)
+            self.tk.call("tk", "scaling", SCALE * 96 / 72)      # the fonts are in points and follow this
         self.settings = load_settings()
         mode = self.settings.get("theme")
         apply_theme(mode if mode in ("light", "dark") else "dark" if windows_prefers_dark() else "light",
@@ -5987,7 +5994,7 @@ class App(tk.Tk, _DropSupport):
     # --- window setup -----------------------------------------------------------
     def _size_window(self):
         sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
-        w, h = min(S(1400), int(sw * 0.92)), min(S(900), int(sh * 0.88))
+        w, h = min(S(1400), int(sw * SCREEN_SHARE)), min(S(900), int(sh * 0.88))
         self.minsize(min(S(1100), w), min(S(680), h))
         saved = re.match(r"(\d+)x(\d+)\+(-?\d+)\+(-?\d+)$", self.settings.get("geometry", ""))
         if saved:   # reopen where you left it, as long as it still fits on this screen
