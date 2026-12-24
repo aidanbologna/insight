@@ -1,0 +1,82 @@
+# Builds the Windows downloads, tries them on a clean Windows and, when asked, publishes them as a release.
+#
+#   After every change to the app   it builds, installs, opens all seven pages and uninstalls. The pictures it
+#                                   takes are on the build-check branch.
+#   To publish a new version        change VERSION in insightByMilton.py, add docs/releases/vNN.md, then
+#                                   Actions > Windows app > Run workflow > tick "Publish".
+name: Windows app
+
+on:
+  push:
+    branches: [main, web-version]
+    paths:
+      - insightByMilton.py
+      - insight_core.py
+      - requirements.txt
+      - icon.ico
+      - assets/**
+      - installers/windows/**
+      - .github/workflows/windows-app.yml
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish it as a release
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Libraries
+        run: pip install -r requirements.txt pyinstaller
+      - name: Build
+        shell: bash
+        run: |
+          mkdir -p pictures
+          python installers/windows/build_installer.py 2>&1 | tee pictures/build.txt
+      - name: A normal-sized screen
+        shell: powershell
+        continue-on-error: true
+        run: Set-DisplayResolution -Width 1600 -Height 1000 -Force
+      - name: Install it, open every page, remove it
+        shell: bash
+        run: python installers/windows/check_build.py --pictures pictures 2>&1 | tee pictures/check.txt
+      - name: Put the pictures on the build-check branch
+        if: always()
+        shell: bash
+        run: |
+          [ -d pictures ] || exit 0
+          cp release/SHA256SUMS.txt pictures/ 2>/dev/null || true
+          cd pictures && git init -q -b build-check && git add .
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "Pictures of the build from ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" build-check
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-downloads
+          path: |
+            release/*.exe
+            release/*.zip
+            release/SHA256SUMS.txt
+          retention-days: 14
+      - name: Publish the release
+        if: inputs.publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(python -c "import sys; sys.path.insert(0, 'installers/windows'); import build_installer as b; print(b.short_version())")
+          gh release create "v$version" release/InsightByMilton-Setup.exe release/insightByMilton-v$version-windows.zip release/SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --title "Insight by Milton v$version" --notes-file "docs/releases/v$version.md" --latest
