@@ -112,7 +112,7 @@ def set_dark_titlebar(window, dark):
         pass
 
 
-VERSION = "12.0"
+VERSION = "12.1"
 
 
 def bias_text_color(rating):

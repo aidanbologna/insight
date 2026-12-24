@@ -1310,6 +1310,97 @@ class _YahooLogWatch(logging.Handler):
 logging.getLogger("yfinance").addHandler(_YahooLogWatch())
 
 
+SPARK_URL = "https://query1.finance.yahoo.com/v7/finance/spark"
+SPARK_MOST = 20                 # symbols Yahoo answers in one request
+
+
+def read_spark(data):
+    """{symbol: (facts, times, closes)} from Yahoo's combined price list."""
+    found = {}
+    for item in ((data or {}).get("spark") or {}).get("result") or []:
+        answer = (item.get("response") or [None])[0]
+        if answer and answer.get("meta"):
+            closes = (((answer.get("indicators") or {}).get("quote") or [{}])[0].get("close")) or []
+            found[item["symbol"]] = (answer["meta"], answer.get("timestamp") or [], closes)
+    return found
+
+
+def price_today(facts, closes):
+    """The latest price with its change since the last session's close, or None.
+
+    The daily closes can miss a session (on Dec 23, 2026 they had no Dec 22), so the change is taken from
+    the percentage Yahoo itself reports and not from the last two closes in the list."""
+    closes = [c for c in closes if c is not None]
+    last = facts.get("regularMarketPrice")
+    last = last if last is not None else closes[-1] if closes else None
+    if last is None:
+        return None
+    percent = facts.get("regularMarketChangePercent")
+    before = closes[-2] if len(closes) > 1 else None
+    if percent is not None:
+        # Yahoo gives the exact percentage but not the exact close it is measured from. The close in the
+        # month's prices is that number for most symbols; for some indexes it is a different one.
+        exact = last / (1 + percent / 100) if percent > -100 else None
+        change = facts.get("fulldayChange")
+        if exact is None:
+            before = last
+        elif before is None or abs(before / exact - 1) > 3e-5:
+            same = change is not None and facts.get("fulldayPrice") == last
+            before = last - change if same and abs((last - change) / exact - 1) < 3e-5 else exact
+    before = before if before else last
+    closes = closes[:-1] + [last] if closes else [last]
+    return {"last": last, "prev": before, "change": last - before,
+            "pct": (last / before - 1) * 100 if before else 0.0,
+            "high": facts.get("regularMarketDayHigh") or last, "low": facts.get("regularMarketDayLow") or last,
+            "volume": facts.get("regularMarketVolume") or 0, "spark": closes[-22:],
+            "name": tidy_name(facts.get("shortName") or facts.get("longName") or ""),
+            "type": facts.get("instrumentType") or ""}
+
+
+def _combined_quotes(symbols):
+    """Prices for 20 symbols in each request, so a page of 40 stocks asks Yahoo twice and not 40 times."""
+    from curl_cffi import requests as browser_like      # comes with yfinance
+    found = {}
+    for i in range(0, len(symbols), SPARK_MOST):
+        answer = browser_like.get(SPARK_URL, params={"symbols": ",".join(symbols[i:i + SPARK_MOST]), "range": "1mo",
+                                                     "interval": "1d"}, impersonate="chrome", timeout=15)
+        if answer.status_code == 429:
+            raise ConnectionError("Too Many Requests")  # the words note_rate_limit() listens for
+        if answer.status_code == 200:
+            for symbol, (facts, _, closes) in read_spark(answer.json()).items():
+                priced = price_today(facts, closes)
+                if priced:
+                    found[symbol] = priced
+    return found
+
+
+def _downloaded_quotes(symbols):
+    """The same through yfinance, one request a symbol. Used when the combined list can't be had."""
+    with YF_LOCK:
+        df = yf.download(symbols, period="1mo", interval="1d", group_by="ticker",
+                         auto_adjust=True, progress=False, threads=True)
+    found = {}
+    for sym in symbols:
+        try:
+            sub = df[sym] if isinstance(df.columns, pd.MultiIndex) else df
+            sub = sub.dropna(subset=["Close"])
+        except KeyError:
+            continue
+        if sub.empty:
+            continue
+        close = sub["Close"]
+        last = float(close.iloc[-1])
+        prev = float(close.iloc[-2]) if len(close) > 1 else last
+        found[sym] = {
+            "last": last, "prev": prev, "change": last - prev,
+            "pct": (last / prev - 1) * 100 if prev else 0.0,
+            "high": float(sub["High"].iloc[-1]), "low": float(sub["Low"].iloc[-1]),
+            "volume": float(sub["Volume"].iloc[-1]),
+            "spark": [float(v) for v in close.tail(22)],
+        }
+    return found
+
+
 def fetch_quotes(symbols):
     """Last price, day change and a 1-month sparkline for each symbol.
 
@@ -1330,28 +1421,14 @@ def fetch_quotes(symbols):
                 need.append(sym)
     if not need:
         return quotes
-    with YF_LOCK:
-        df = yf.download(need, period="1mo", interval="1d", group_by="ticker",
-                         auto_adjust=True, progress=False, threads=True)
     fresh = {}
-    for sym in need:
-        try:
-            sub = df[sym] if isinstance(df.columns, pd.MultiIndex) else df
-            sub = sub.dropna(subset=["Close"])
-        except KeyError:
-            continue
-        if sub.empty:
-            continue
-        close = sub["Close"]
-        last = float(close.iloc[-1])
-        prev = float(close.iloc[-2]) if len(close) > 1 else last
-        fresh[sym] = {
-            "last": last, "prev": prev, "change": last - prev,
-            "pct": (last / prev - 1) * 100 if prev else 0.0,
-            "high": float(sub["High"].iloc[-1]), "low": float(sub["Low"].iloc[-1]),
-            "volume": float(sub["Volume"].iloc[-1]),
-            "spark": [float(v) for v in close.tail(22)],
-        }
+    try:
+        fresh = _combined_quotes(need)
+    except Exception as exc:
+        note_rate_limit(exc)
+    left = [sym for sym in need if sym not in fresh]
+    if left and not rate_limited():
+        fresh.update(_downloaded_quotes(left))
     with _CACHE_LOCK:
         for sym, item in fresh.items():
             _CACHE[("quote", sym)] = (time.time(), item)
